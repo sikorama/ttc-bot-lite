@@ -3,8 +3,11 @@ import { geocoding } from './geocoding.ts';
 import { ignoredBots } from './ignoredBots.ts';
 import { localisations } from './localisations.ts';
 import { presences } from './presences.ts';
+import { productions } from './productions.ts';
 import { sqlQuery } from './sqlQuery.ts';
 import { streams } from './streams.ts';
+import { supports } from './supports.ts';
+import { thanks } from './thanks.ts';
 import { viewers } from './viewers.ts';
 
 /** Every feature of the bot, in dispatch order. Add one line per feature. */
@@ -14,6 +17,9 @@ export const features: Feature[] = [
   streams,
   presences,
   sqlQuery,
+  supports,
+  productions,
+  thanks,
   geocoding,
   localisations,
 ];
