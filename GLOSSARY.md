@@ -1,0 +1,65 @@
+# TTC Bot
+
+Bot Twitch minimaliste de la chaîne The Tangerine Club : il salue les viewers, enregistre leur localisation et les soutiens, et produit les remerciements de la chaîne.
+
+## Viewers
+
+**Viewer** :
+Personne qui écrit dans le chat de la chaîne, identifiée par son identifiant Twitch ; son login et son nom affiché peuvent changer.
+_Avoid_ : user, utilisateur, chatter
+
+**Mod** :
+Viewer inscrit sur la liste des modérateurs de la chaîne.
+_Avoid_ : modérateur (en code), admin
+
+**Localisation** :
+Ville et pays qu'un viewer a déclarés avec `!from`.
+_Avoid_ : location, position, pin
+
+## Streams
+
+**Stream** :
+Une diffusion en direct de la chaîne ; une interruption de moins de 15 minutes ne la termine pas.
+_Avoid_ : live, session, émission
+
+**Présence** :
+Le fait qu'un viewer a écrit au moins un message pendant un stream ; hors stream, il n'y a pas de présence.
+_Avoid_ : join, participation
+
+## Soutiens
+
+**Soutien** :
+Contribution datée d'un viewer à la chaîne : sub, resub, gift, bits ou tip.
+_Avoid_ : event, subevent, donation
+
+**Gift** :
+Sub offert par un viewer (le donateur) à un autre ; c'est le donateur qui est remercié.
+_Avoid_ : giftsub, subgift
+
+## Messages du bot
+
+**Salutation** :
+Message du bot qui accueille un viewer, au plus une fois toutes les 8 heures par viewer.
+_Avoid_ : greet, greeting, welcome
+
+**Ligne de salutation** :
+Texte modèle d'une salutation, soit personnel (propre à un viewer), soit de langue (choisi d'après le pays de sa localisation).
+_Avoid_ : greet message, template
+
+**Shoutout** :
+Message du bot qui recommande la chaîne d'un autre streamer, déclenché par le `!so` d'un mod ou par un raid.
+_Avoid_ : SO, promo
+
+## Productions
+
+**Compte rendu de stream** :
+Récapitulatif automatique des soutiens et des présences d'un stream, publié sur Discord après sa fin.
+_Avoid_ : report, résumé
+
+**Remerciement** :
+Message rédigé à la demande qui remercie les soutiens et les mods depuis le remerciement précédent, publié après relecture.
+_Avoid_ : weekly thanks, thank you message
+
+**Classement mensuel** :
+Classement des viewers d'un mois calendaire, par catégorie de soutien et par nombre de streams avec présence.
+_Avoid_ : leaderboard, top, score
