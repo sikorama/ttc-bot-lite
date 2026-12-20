@@ -9,7 +9,7 @@ Personne qui écrit dans le chat de la chaîne, identifiée par son identifiant 
 _Avoid_ : user, utilisateur, chatter
 
 **Mod** :
-Viewer inscrit sur la liste des modérateurs de la chaîne.
+Viewer qui porte le badge de modérateur de la chaîne ; le broadcaster a les mêmes droits dans le chat, mais n'est pas remercié comme mod.
 _Avoid_ : modérateur (en code), admin
 
 **Localisation** :

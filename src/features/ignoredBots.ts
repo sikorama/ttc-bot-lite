@@ -1,11 +1,12 @@
 import type Database from 'better-sqlite3';
 import { ToolError, type Feature } from '../core/feature.ts';
+import { normalizeLogin } from './viewers.ts';
 
 /** Defaults taken from the old bot. */
 export const DEFAULT_IGNORED_BOTS = ['streamelements', 'songlistbot', 'nightbot', 'streamlabs'];
 
 export function isIgnoredBot(db: Database.Database, login: string): boolean {
-  return db.prepare('SELECT 1 FROM ignored_bots WHERE login = ?').get(login.toLowerCase()) !== undefined;
+  return db.prepare('SELECT 1 FROM ignored_bots WHERE login = ?').get(normalizeLogin(login)) !== undefined;
 }
 
 function listIgnoredBots(db: Database.Database): string[] {
@@ -13,10 +14,10 @@ function listIgnoredBots(db: Database.Database): string[] {
 }
 
 function loginArg(login: unknown): string {
-  if (typeof login !== 'string' || login.trim().replace(/^@/, '') === '') {
+  if (typeof login !== 'string' || normalizeLogin(login) === '') {
     throw new ToolError('login must be a non-empty string.');
   }
-  return login.trim().replace(/^@/, '').toLowerCase();
+  return normalizeLogin(login);
 }
 
 const loginSchema = {

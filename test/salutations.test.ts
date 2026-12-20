@@ -19,9 +19,9 @@ async function liveBot(line = 'Hello #name') {
 
 /** Replaces the lines of a language or a viewer, through the MCP tools. */
 async function onlyLines(bot: TestBot, owner: { language?: string; login?: string }, texts: string[]) {
-  const lines = (await bot.core.callTool('list_greeting_lines', owner)) as { id: number }[];
-  for (const line of lines) await bot.core.callTool('delete_greeting_line', { id: line.id });
-  for (const text of texts) await bot.core.callTool('add_greeting_line', { ...owner, text });
+  const lines = (await bot.core.callTool('list_salutation_lines', owner)) as { id: number }[];
+  for (const line of lines) await bot.core.callTool('delete_salutation_line', { id: line.id });
+  for (const text of texts) await bot.core.callTool('add_salutation_line', { ...owner, text });
 }
 
 function texts(bot: TestBot): string[] {
@@ -91,6 +91,17 @@ test('#name, #icon and #follow are replaced at send time, one random pick each p
   assert.equal(icon2, icon1);
   assert.ok(FOLLOWS.includes(follow1), follow1);
   assert.equal(follow2, follow1);
+});
+
+test("#twitch in a salutation line gives the link to the viewer's channel", async () => {
+  const bot = await liveBot('Hi #name, see #twitch');
+  await onlyLines(bot, { login: 'bob' }, ['Bob, your channel: #twitch!']);
+
+  await bot.message({ id: '1001', login: 'Alice', displayName: 'Alice' }, 'hi');
+  await bot.message({ id: '1002', login: 'bob', displayName: 'Bob' }, 'hey');
+  await bot.clock.advance(60_000);
+
+  assert.deepEqual(texts(bot), ['Hi @Alice, see https://twitch.tv/alice', 'Bob, your channel: https://twitch.tv/bob !']);
 });
 
 test('simultaneous salutations go out at least 10 seconds apart, each viewer once', async () => {
@@ -202,19 +213,19 @@ test('an MCP tool resets the salutation delay of a viewer', async () => {
   await assert.rejects(bot.core.callTool('reset_salutation_delay', { login: 'nobody' }), /Unknown viewer/);
 });
 
-test('greeting lines are listed, added and deleted through the MCP', async () => {
+test('salutation lines are listed, added and deleted through the MCP', async () => {
   const bot = await startTestCore();
 
-  const fr = (await bot.core.callTool('list_greeting_lines', { language: 'FR' })) as { text: string }[];
+  const fr = (await bot.core.callTool('list_salutation_lines', { language: 'FR' })) as { text: string }[];
   assert.equal(fr.length, 7);
-  const added = (await bot.core.callTool('add_greeting_line', { login: '@Alice', text: ' Hey #name ' })) as {
+  const added = (await bot.core.callTool('add_salutation_line', { login: '@Alice', text: ' Hey #name ' })) as {
     id: number;
   };
-  assert.deepEqual(await bot.core.callTool('list_greeting_lines', { login: 'alice' }), [
+  assert.deepEqual(await bot.core.callTool('list_salutation_lines', { login: 'alice' }), [
     { id: added.id, login: 'alice', language: null, text: 'Hey #name' },
   ]);
-  await bot.core.callTool('delete_greeting_line', { id: added.id });
-  assert.deepEqual(await bot.core.callTool('list_greeting_lines', { login: 'alice' }), []);
-  await assert.rejects(bot.core.callTool('delete_greeting_line', { id: added.id }), /No greeting line/);
-  await assert.rejects(bot.core.callTool('add_greeting_line', { text: 'Hi' }), /login .* or language/);
+  await bot.core.callTool('delete_salutation_line', { id: added.id });
+  assert.deepEqual(await bot.core.callTool('list_salutation_lines', { login: 'alice' }), []);
+  await assert.rejects(bot.core.callTool('delete_salutation_line', { id: added.id }), /No salutation line/);
+  await assert.rejects(bot.core.callTool('add_salutation_line', { text: 'Hi' }), /login .* or language/);
 });

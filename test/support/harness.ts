@@ -120,7 +120,14 @@ export async function startTestCore(start = '2026-01-05T20:00:00Z') {
       return result.rows;
     },
     async observe(online: boolean): Promise<void> {
-      await core.handle({ type: 'liveObservation', online, at: clock.now() });
+      await core.handle({ type: 'streamObservation', online, at: clock.now() });
+    },
+    /** Keeps the channel online for `minutes`, observed once a minute as the Helix poller does. */
+    async stayOnline(minutes: number): Promise<void> {
+      for (let i = 0; i < minutes; i++) {
+        await clock.advanceMinutes(1);
+        await core.handle({ type: 'streamObservation', online: true, at: clock.now() });
+      }
     },
     async message(viewer: ViewerSpec, text: string): Promise<void> {
       const event: ChatMessage = {

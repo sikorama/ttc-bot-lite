@@ -8,7 +8,7 @@ import { productions } from './productions.ts';
 import { salutations } from './salutations.ts';
 import { shoutouts } from './shoutouts.ts';
 import { sqlQuery } from './sqlQuery.ts';
-import { streamReports } from './streamReports.ts';
+import { streamSummaries } from './streamSummaries.ts';
 import { streams } from './streams.ts';
 import { supports } from './supports.ts';
 import { switches } from './switches.ts';
@@ -31,5 +31,5 @@ export const features: Feature[] = [
   switches,
   salutations,
   shoutouts,
-  streamReports,
+  streamSummaries,
 ];

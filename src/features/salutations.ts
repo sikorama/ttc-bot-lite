@@ -1,9 +1,9 @@
 import type Database from 'better-sqlite3';
 import type { ChatMessage, ViewerIdentity } from '../core/events.ts';
 import { ToolError, type Context, type Feature } from '../core/feature.ts';
-import { viewerIdByLogin } from './localisations.ts';
 import { currentStream } from './streams.ts';
 import { isSwitchOn } from './switches.ts';
+import { knownViewerId, normalizeLogin } from './viewers.ts';
 
 /** Minimum time between two salutations of the same viewer, from the one sent. */
 export const SALUTATION_DELAY_MS = 8 * 60 * 60_000;
@@ -16,7 +16,7 @@ export function pickRandom<T>(items: readonly T[], random: Random = Math.random)
   return items[Math.floor(random() * items.length)];
 }
 
-/** Country (ISO2, lower case) → language of its greeting lines; other countries get English. From the old bot. */
+/** Country (ISO2, lower case) → language of its salutation lines; other countries get English. From the old bot. */
 export const COUNTRY_LANGUAGES: Record<string, string> = {
   ar: 'es', at: 'de', au: 'en', be: 'fr', bo: 'es', br: 'pt', ch: 'en', cl: 'es', co: 'es',
   cr: 'es', de: 'de', ec: 'es', es: 'es', fr: 'fr', gb: 'en', it: 'it', jp: 'ja', lu: 'fr',
@@ -53,7 +53,7 @@ function sqlString(text: string): string {
   return `'${text.replaceAll("'", "''")}'`;
 }
 
-interface GreetingLine {
+interface SalutationLine {
   id: number;
   login: string | null;
   language: string | null;
@@ -66,14 +66,14 @@ interface GreetingLine {
  */
 export function personalLines(db: Database.Database, login: string): string[] {
   return db
-    .prepare('SELECT text FROM greeting_lines WHERE login = ? ORDER BY id')
+    .prepare('SELECT text FROM salutation_lines WHERE login = ? ORDER BY id')
     .pluck()
-    .all(login.toLowerCase()) as string[];
+    .all(normalizeLogin(login)) as string[];
 }
 
 function languageLines(db: Database.Database, language: string): string[] {
   return db
-    .prepare('SELECT text FROM greeting_lines WHERE language = ? ORDER BY id')
+    .prepare('SELECT text FROM salutation_lines WHERE language = ? ORDER BY id')
     .pluck()
     .all(language) as string[];
 }
@@ -111,9 +111,10 @@ export const FOLLOW_PHRASES = [
 ];
 
 /**
- * Replaces the variables of a greeting line, at send time: #name gives the
+ * Replaces the variables of a salutation line, at send time: #name gives the
  * mention of `displayName`, #icon one random emoticon and #follow one random
- * follow phrase (the same pick for every occurrence in the line). `extra`
+ * follow phrase (the same pick for every occurrence in the line); #twitch,
+ * the link to the channel, is passed in `extra` (see channelLink). `extra`
  * maps further variables, written without '#' (e.g. { twitch: url }), to
  * their value; they are replaced first.
  */
@@ -136,6 +137,11 @@ export function renderLine(
     .trim();
 }
 
+/** Value of #twitch: the link to a channel, with a space so that the chat does not glue punctuation to it. */
+export function channelLink(login: string): string {
+  return `https://twitch.tv/${login.toLowerCase()} `;
+}
+
 function lastSalutationAt(db: Database.Database, viewerId: string): number | undefined {
   const at = db.prepare('SELECT sent_at FROM last_salutations WHERE viewer_id = ?').pluck().get(viewerId) as
     | string
@@ -150,7 +156,7 @@ export const SALUTATION_SPACING_MS = 10_000;
 async function sendSalutation(viewer: ViewerIdentity, ctx: Context): Promise<void> {
   const line = salutationLine(ctx.db, viewer);
   if (line === undefined) return;
-  await ctx.chat.say(renderLine(line, viewer.displayName));
+  await ctx.chat.say(renderLine(line, viewer.displayName, { twitch: channelLink(viewer.login) }));
   ctx.db
     .prepare(
       `INSERT INTO last_salutations (viewer_id, sent_at) VALUES (?, ?)
@@ -227,7 +233,7 @@ function lineOwner(args: Record<string, unknown>): { login: string | null; langu
   const { login, language } = args;
   if (login !== undefined && language !== undefined) throw new ToolError('Give login or language, not both.');
   if (typeof login === 'string' && login.trim() !== '') {
-    return { login: login.trim().replace(/^@/, '').toLowerCase(), language: null };
+    return { login: normalizeLogin(login), language: null };
   }
   if (typeof language === 'string' && language.trim() !== '') {
     return { login: null, language: language.trim().toLowerCase() };
@@ -246,7 +252,7 @@ export const salutations: Feature = {
   migrations: [
     {
       id: 'salutations-001',
-      sql: `CREATE TABLE greeting_lines (
+      sql: `CREATE TABLE salutation_lines (
         id INTEGER PRIMARY KEY,
         login TEXT,
         language TEXT,
@@ -254,9 +260,9 @@ export const salutations: Feature = {
         added_at TEXT NOT NULL,
         CHECK ((login IS NULL) <> (language IS NULL))
       );
-      CREATE INDEX greeting_lines_login ON greeting_lines (login);
-      CREATE INDEX greeting_lines_language ON greeting_lines (language);
-      INSERT INTO greeting_lines (language, text, added_at) VALUES
+      CREATE INDEX salutation_lines_login ON salutation_lines (login);
+      CREATE INDEX salutation_lines_language ON salutation_lines (language);
+      INSERT INTO salutation_lines (language, text, added_at) VALUES
       ${Object.entries(DEFAULT_LANGUAGE_LINES)
         .flatMap(([language, texts]) =>
           texts.map((t) => `('${language}', ${sqlString(t)}, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
@@ -277,30 +283,28 @@ export const salutations: Feature = {
         required: ['login'],
       },
       run(args, ctx) {
-        if (typeof args.login !== 'string' || args.login.trim() === '') throw new ToolError('login must be a string.');
-        const viewerId = viewerIdByLogin(ctx, args.login.trim().replace(/^@/, ''));
-        if (!viewerId) throw new ToolError(`Unknown viewer: ${args.login}`);
+        const viewerId = knownViewerId(ctx, args.login);
         return { reset: ctx.db.prepare('DELETE FROM last_salutations WHERE viewer_id = ?').run(viewerId).changes > 0 };
       },
     },
-    list_greeting_lines: {
+    list_salutation_lines: {
       description:
-        'Lists greeting lines: the personal lines of a viewer (login), the lines of a language (language), ' +
+        'Lists salutation lines: the personal lines of a viewer (login), the lines of a language (language), ' +
         'or all lines when neither is given.',
       inputSchema: { type: 'object', properties: ownerProperties },
       run(args, ctx) {
         const all = ctx.db
-          .prepare('SELECT id, login, language, text FROM greeting_lines ORDER BY id')
-          .all() as GreetingLine[];
+          .prepare('SELECT id, login, language, text FROM salutation_lines ORDER BY id')
+          .all() as SalutationLine[];
         if (args.login === undefined && args.language === undefined) return all;
         const owner = lineOwner(args);
         return all.filter((l) => l.login === owner.login && l.language === owner.language);
       },
     },
-    add_greeting_line: {
+    add_salutation_line: {
       description:
-        'Adds a greeting line, personal (login) or of a language (language). Variables replaced at send ' +
-        'time: #name (mention of the viewer), #icon (random emoticon), #follow (random follow phrase).',
+        'Adds a salutation line, personal (login) or of a language (language). Variables replaced at send ' +
+        'time: #name (mention of the viewer), #icon (random emoticon), #follow (random follow phrase), #twitch (link to the channel of the viewer, or of the streamer in a shoutout).',
       inputSchema: {
         type: 'object',
         properties: { ...ownerProperties, text: { type: 'string' } },
@@ -312,18 +316,18 @@ export const salutations: Feature = {
           throw new ToolError('text must be a non-empty string.');
         }
         const { lastInsertRowid } = ctx.db
-          .prepare('INSERT INTO greeting_lines (login, language, text, added_at) VALUES (?, ?, ?, ?)')
+          .prepare('INSERT INTO salutation_lines (login, language, text, added_at) VALUES (?, ?, ?, ?)')
           .run(owner.login, owner.language, args.text.trim(), ctx.nowIso());
         return { id: Number(lastInsertRowid), ...owner, text: args.text.trim() };
       },
     },
-    delete_greeting_line: {
-      description: 'Deletes a greeting line by its id (see list_greeting_lines).',
+    delete_salutation_line: {
+      description: 'Deletes a salutation line by its id (see list_salutation_lines).',
       inputSchema: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] },
       run(args, ctx) {
         if (!Number.isInteger(args.id)) throw new ToolError('id must be an integer.');
-        const deleted = ctx.db.prepare('DELETE FROM greeting_lines WHERE id = ?').run(args.id).changes > 0;
-        if (!deleted) throw new ToolError(`No greeting line ${args.id}.`);
+        const deleted = ctx.db.prepare('DELETE FROM salutation_lines WHERE id = ?').run(args.id).changes > 0;
+        if (!deleted) throw new ToolError(`No salutation line ${args.id}.`);
         return { deleted: true };
       },
     },

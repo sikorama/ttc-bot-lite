@@ -1,4 +1,4 @@
-import type { LiveObservation } from '../core/events.ts';
+import type { StreamObservation } from '../core/events.ts';
 import type { Clock, TimerHandle } from '../core/ports.ts';
 
 export const POLL_INTERVAL_MS = 60_000;
@@ -9,11 +9,11 @@ const REQUEST_TIMEOUT_MS = 10_000;
  * offline observation: the stream's 15-minute grace absorbs a missed minute,
  * while a false offline would close a stream if the API stayed down.
  */
-export function observationFromStreams(status: number, body: unknown, at: number): LiveObservation | null {
+export function observationFromStreams(status: number, body: unknown, at: number): StreamObservation | null {
   if (status !== 200 || !body || typeof body !== 'object') return null;
   const data = (body as { data?: unknown }).data;
   if (!Array.isArray(data)) return null;
-  return { type: 'liveObservation', online: data.length > 0, at };
+  return { type: 'streamObservation', online: data.length > 0, at };
 }
 
 export interface HelixPollerOptions {
@@ -21,7 +21,7 @@ export interface HelixPollerOptions {
   clientSecret: string;
   channel: string;
   clock: Clock;
-  onObservation(observation: LiveObservation): Promise<void>;
+  onObservation(observation: StreamObservation): Promise<void>;
   log(message: string): void;
 }
 

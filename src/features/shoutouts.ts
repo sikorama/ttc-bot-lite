@@ -1,28 +1,33 @@
 import type { ChatMessage, Raid } from '../core/events.ts';
 import type { Context, Feature } from '../core/feature.ts';
-import { personalLines, pickRandom, renderLine } from './salutations.ts';
+import { channelLink, personalLines, pickRandom, renderLine } from './salutations.ts';
 import { currentStream } from './streams.ts';
+import { parseCommand } from './commands.ts';
 import { isSwitchOn } from './switches.ts';
-import { hasModBadge } from './viewers.ts';
+import { isMod, normalizeLogin, viewerByLogin } from './viewers.ts';
 
-/** The shoutout line of a streamer without a personal greeting line, from the old bot. */
+/** The shoutout line of a streamer without a personal salutation line, from the old bot. */
 export const DEFAULT_SHOUTOUT_LINE = '#follow #twitch #icon';
 
 /**
- * Recommends a streamer's channel: one of their personal greeting lines,
+ * Recommends a streamer's channel: one of their personal salutation lines,
  * else the default line, with #twitch giving the link to their channel.
  */
 async function shoutout(ctx: Context, login: string, displayName: string): Promise<void> {
   const line = pickRandom(personalLines(ctx.db, login)) ?? DEFAULT_SHOUTOUT_LINE;
-  await ctx.chat.say(renderLine(line, displayName, { twitch: `https://twitch.tv/${login.toLowerCase()} ` }));
+  await ctx.chat.say(renderLine(line, displayName, { twitch: channelLink(login) }));
 }
 
-/** !so @streamer (or !so streamer). */
+/**
+ * !so @streamer (or !so streamer), from a mod. #name is the streamer's display
+ * name when the bot has seen them, else the login as typed.
+ */
 async function onMessage(event: ChatMessage, ctx: Context): Promise<void> {
-  const command = /^!so\s+@?(\w+)/i.exec(event.text.trim());
-  if (!command || !hasModBadge(event.badges) || !isSwitchOn(ctx.db, 'so_shoutout')) return;
-  const login = command[1]!;
-  await shoutout(ctx, login, login);
+  const command = parseCommand(event.text);
+  const typed = command?.name === 'so' ? /^@?(\w+)/.exec(command.rest)?.[1] : undefined;
+  if (!typed || !isMod(ctx.db, event.viewer.id) || !isSwitchOn(ctx.db, 'so_shoutout')) return;
+  const known = viewerByLogin(ctx.db, typed);
+  await shoutout(ctx, normalizeLogin(typed), known?.displayName ?? typed);
 }
 
 /** A raid is recorded in or out of a stream, then the raider gets a shoutout. */

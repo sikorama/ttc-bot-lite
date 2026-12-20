@@ -1,7 +1,9 @@
 import type { ChatMessage } from '../core/events.ts';
 import { ToolError, type Context, type Feature } from '../core/feature.ts';
+import { parseCommand } from './commands.ts';
 import { geocode, type Place } from './geocoding.ts';
 import { currentStream } from './streams.ts';
+import { isMod, knownViewerId, viewerByLogin } from './viewers.ts';
 
 interface Localisation extends Place {
   rawText: string;
@@ -45,23 +47,6 @@ export function setLocalisation(ctx: Context, viewerId: string, rawText: string)
     .run({ viewerId, rawText, ...place, now: ctx.nowIso() });
 }
 
-function command(text: string): { name: string; rest: string } | undefined {
-  const match = /^!(\S+)\s*(.*)$/s.exec(text.trim());
-  return match ? { name: match[1].toLowerCase(), rest: match[2].trim() } : undefined;
-}
-
-/** Twitch id of the viewer last seen under that login. */
-export function viewerIdByLogin(ctx: Context, login: string): string | undefined {
-  return ctx.db
-    .prepare('SELECT id FROM viewers WHERE login = ? ORDER BY last_seen_at DESC LIMIT 1')
-    .pluck()
-    .get(login.toLowerCase()) as string | undefined;
-}
-
-function isMod(ctx: Context, viewerId: string): boolean {
-  return ctx.db.prepare('SELECT is_mod FROM viewers WHERE id = ?').pluck().get(viewerId) === 1;
-}
-
 /**
  * !from <place>, or !from @login <place> for a mod. Silent in every case:
  * a refused or unusable command records nothing.
@@ -71,9 +56,9 @@ function onFrom(event: ChatMessage, rest: string, ctx: Context): void {
   let place = rest;
   const target = /^@(\S+)\s*(.*)$/s.exec(rest);
   if (target) {
-    if (!isMod(ctx, event.viewer.id)) return;
-    viewerId = viewerIdByLogin(ctx, target[1]);
-    place = target[2].trim();
+    if (!isMod(ctx.db, event.viewer.id)) return;
+    viewerId = viewerByLogin(ctx.db, target[1]!)?.id;
+    place = target[2]!.trim();
   }
   if (!viewerId || place.length < 2) return;
   setLocalisation(ctx, viewerId, place);
@@ -149,13 +134,6 @@ async function onWhere(event: ChatMessage, ctx: Context): Promise<void> {
   );
 }
 
-function knownViewer(ctx: Context, login: unknown): string {
-  if (typeof login !== 'string' || login.trim() === '') throw new ToolError('login must be a string.');
-  const id = viewerIdByLogin(ctx, login.trim().replace(/^@/, ''));
-  if (!id) throw new ToolError(`Unknown viewer: ${login}`);
-  return id;
-}
-
 /** !closest and the old bot's aliases. */
 const CLOSEST_ALIASES = ['closest', 'neighbour', 'neighbor'];
 
@@ -191,7 +169,7 @@ export const localisations: Feature = {
         required: ['login', 'place'],
       },
       run(args, ctx) {
-        const viewerId = knownViewer(ctx, args.login);
+        const viewerId = knownViewerId(ctx, args.login);
         if (typeof args.place !== 'string' || args.place.trim() === '') {
           throw new ToolError('place must be a non-empty string.');
         }
@@ -212,13 +190,13 @@ export const localisations: Feature = {
         required: ['login'],
       },
       run(args, ctx) {
-        return { cleared: clearLocalisation(ctx, knownViewer(ctx, args.login)) };
+        return { cleared: clearLocalisation(ctx, knownViewerId(ctx, args.login)) };
       },
     },
   },
   on: {
     async chatMessage(event, ctx) {
-      const cmd = command(event.text);
+      const cmd = parseCommand(event.text);
       if (!cmd) return;
       if (cmd.name === 'from') return onFrom(event, cmd.rest, ctx);
       // The replying commands are ignored outside a stream.

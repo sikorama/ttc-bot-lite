@@ -161,7 +161,7 @@ function findCity(db: Database.Database, cityKey: string, countryKey?: string): 
       | undefined;
 }
 
-/** The cities table, filled by the import command (README, « Géocodage »). */
+/** The cities table, filled by the import command (README, « Importer les villes »). */
 export const geocoding: Feature = {
   name: 'geocoding',
   migrations: [

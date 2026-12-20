@@ -1,8 +1,10 @@
 import type { Context, Feature } from '../core/feature.ts';
+import { SUPPORT_TYPES, supportTotals, type SupportTotal, type SupportType } from './supports.ts';
 
 interface ClosedStream {
   startedAt: string;
   endedAt: string;
+  closedAt: string;
 }
 
 /** "2h 15m", "45m". */
@@ -12,13 +14,13 @@ function formatDuration(ms: number): string {
   return hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
 }
 
-function buildReport(ctx: Context, streamId: number): string {
+function buildStreamSummary(ctx: Context, streamId: number): string {
   const stream = ctx.db
-    .prepare('SELECT started_at AS startedAt, ended_at AS endedAt FROM streams WHERE id = ?')
+    .prepare('SELECT started_at AS startedAt, ended_at AS endedAt, closed_at AS closedAt FROM streams WHERE id = ?')
     .get(streamId) as ClosedStream;
   const date = stream.startedAt.slice(0, 10);
   const duration = formatDuration(Date.parse(stream.endedAt) - Date.parse(stream.startedAt));
-  const title = `Stream report, ${date} (${duration})`;
+  const title = `Stream summary, ${date} (${duration})`;
   const present = presentViewers(ctx, streamId);
   const raids = raidsReceived(ctx, streamId);
   const supports = supportsReceived(ctx, stream);
@@ -33,41 +35,29 @@ function buildReport(ctx: Context, streamId: number): string {
   ].join('\n');
 }
 
-interface SupportTotal {
-  type: string;
-  name: string;
-  count: number;
-  amount: number | null;
-  months: number | null;
-}
+type Named = SupportTotal & { name: string };
 
-const SUPPORT_TYPES: { type: string; label: string; format(t: SupportTotal): string }[] = [
-  { type: 'sub', label: 'Subs', format: (t) => (t.count > 1 ? `${t.name} ×${t.count}` : t.name) },
-  { type: 'resub', label: 'Resubs', format: (t) => `${t.name} (${t.months} months)` },
-  { type: 'gift', label: 'Gifts', format: (t) => `${t.name} ×${t.count}` },
-  { type: 'bits', label: 'Bits', format: (t) => `${t.name} ${t.amount}` },
-  { type: 'tip', label: 'Tips', format: (t) => `${t.name} $${t.amount!.toFixed(2)}` },
-];
+/** How each type of support is listed, in this order. */
+const SUPPORT_LINES: Record<SupportType, { label: string; format(t: Named): string }> = {
+  sub: { label: 'Subs', format: (t) => (t.count > 1 ? `${t.name} ×${t.count}` : t.name) },
+  resub: { label: 'Resubs', format: (t) => `${t.name} (${t.cumulativeMonths} months)` },
+  gift: { label: 'Gifts', format: (t) => `${t.name} ×${t.quantity}` },
+  bits: { label: 'Bits', format: (t) => `${t.name} ${t.amount}` },
+  tip: { label: 'Tips', format: (t) => `${t.name} $${t.amount!.toFixed(2)}` },
+};
 
 /**
- * One line per type of support received between the start and the end of the
- * stream, totalled by viewer in order of first support; anonymous gifts together.
+ * One line per type of support received from the start of the stream to the
+ * moment it closed (grace period included), totalled by viewer in order of
+ * first support; anonymous gifts together.
  */
 function supportsReceived(ctx: Context, stream: ClosedStream): string[] {
-  const totals = ctx.db
-    .prepare(
-      `SELECT s.type,
-              CASE WHEN s.anonymous THEN 'anonymous' ELSE COALESCE(v.display_name, s.viewer_login) END AS name,
-              SUM(COALESCE(s.quantity, 1)) AS count,
-              SUM(s.amount) AS amount,
-              MAX(s.cumulative_months) AS months
-       FROM supports s LEFT JOIN viewers v ON v.id = s.viewer_id
-       WHERE s.received_at >= ? AND s.received_at <= ?
-       GROUP BY s.type, s.anonymous, COALESCE(s.viewer_id, s.viewer_login)
-       ORDER BY MIN(s.id)`,
-    )
-    .all(stream.startedAt, stream.endedAt) as SupportTotal[];
-  return SUPPORT_TYPES.flatMap(({ type, label, format }) => {
+  const totals: Named[] = supportTotals(ctx.db, stream.startedAt, stream.closedAt).map((t) => ({
+    ...t,
+    name: t.anonymous ? 'anonymous' : (t.displayName ?? t.login ?? '?'),
+  }));
+  return SUPPORT_TYPES.flatMap((type) => {
+    const { label, format } = SUPPORT_LINES[type];
     const ofType = totals.filter((t) => t.type === type);
     return ofType.length ? [`${label}: ${ofType.map(format).join(', ')}`] : [];
   });
@@ -93,12 +83,12 @@ function presentViewers(ctx: Context, streamId: number): string[] {
   return rows.map((r) => r.name);
 }
 
-/** Posts the stream report on Discord when a stream closes. */
-export const streamReports: Feature = {
-  name: 'streamReports',
+/** Posts the stream summary on Discord when a stream closes. */
+export const streamSummaries: Feature = {
+  name: 'streamSummaries',
   on: {
     async streamClosed(event, ctx) {
-      await ctx.discord.send(buildReport(ctx, event.streamId));
+      await ctx.discord.send(buildStreamSummary(ctx, event.streamId));
     },
   },
 };

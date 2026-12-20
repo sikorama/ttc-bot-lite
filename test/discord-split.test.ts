@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { splitForDiscord } from '../src/adapters/discordWebhook.ts';
 
 test('a text within the Discord limit is sent as one message', () => {
-  assert.deepEqual(splitForDiscord('Stream report\nThanks all'), ['Stream report\nThanks all']);
+  assert.deepEqual(splitForDiscord('Stream summary\nThanks all'), ['Stream summary\nThanks all']);
 });
 
 test('a long text is split between lines, each part within 2000 characters', () => {

@@ -15,3 +15,4 @@ Le pilotage du bot (requêtes de statistiques, interrupteurs, lignes de salutati
 
 - Le bot doit tourner pour qu'on interroge les statistiques ; l'outil SQL en lecture seule passe par lui, pas par un accès direct au fichier.
 - Toute action d'écriture est un outil MCP du bot : pas de seconde porte d'administration (CLI, web).
+- Les données de référence (les villes simplemaps du géocodage) s'importent à part, par une commande lancée à l'installation, bot arrêté ; seules les données propres au bot passent par le MCP.

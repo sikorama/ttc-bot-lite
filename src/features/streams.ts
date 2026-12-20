@@ -20,8 +20,12 @@ export function currentStream(db: Database.Database): OpenStream | undefined {
     .get() as OpenStream | undefined;
 }
 
+/**
+ * Ends a stream at its last online observation. closed_at, the moment the bot
+ * closes it (grace period included), bounds what the stream summary counts.
+ */
 async function closeStream(ctx: Context, stream: OpenStream): Promise<void> {
-  ctx.db.prepare('UPDATE streams SET ended_at = last_online_at WHERE id = ?').run(stream.id);
+  ctx.db.prepare('UPDATE streams SET ended_at = last_online_at, closed_at = ? WHERE id = ?').run(ctx.nowIso(), stream.id);
   await ctx.emit({ type: 'streamClosed', streamId: stream.id });
 }
 
@@ -38,7 +42,8 @@ export const streams: Feature = {
         id INTEGER PRIMARY KEY,
         started_at TEXT NOT NULL,
         last_online_at TEXT NOT NULL,
-        ended_at TEXT
+        ended_at TEXT,
+        closed_at TEXT
       );
       CREATE INDEX streams_started_at ON streams (started_at);`,
     },
@@ -49,13 +54,16 @@ export const streams: Feature = {
     if (open && offlineFor(open, ctx.clock.now()) >= STREAM_GRACE_MS) await closeStream(ctx, open);
   },
   on: {
-    async liveObservation(event, ctx) {
+    async streamObservation(event, ctx) {
       const { db } = ctx;
       const at = new Date(event.at).toISOString();
       const open = currentStream(db);
 
       if (event.online) {
-        if (open) {
+        if (open && offlineFor(open, event.at) >= STREAM_GRACE_MS) {
+          // No observation for the grace period (Helix unreachable, bot paused): that stream is over.
+          await closeStream(ctx, open);
+        } else if (open) {
           db.prepare('UPDATE streams SET last_online_at = ? WHERE id = ?').run(at, open.id);
           return;
         }

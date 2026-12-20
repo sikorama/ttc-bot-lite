@@ -4,7 +4,7 @@ import { startTestCore, type TestBot } from './support/harness.ts';
 
 async function bot(start = '2026-01-05T20:00:00Z') {
   const bot = await startTestCore(start);
-  // These tests look at the stream report only, not at salutations.
+  // These tests look at the stream summary only, not at salutations.
   await bot.core.callTool('set_switch', { name: 'salutations', on: false });
   return bot;
 }
@@ -17,64 +17,61 @@ async function closeStream(b: TestBot): Promise<void> {
   }
 }
 
-function reports(b: TestBot): string[] {
+function summaries(b: TestBot): string[] {
   return b.discord.sent.map((s) => s.text);
 }
 
-test('a stream without support, raid or presence gets a short report with its duration', async () => {
+test('a stream without support, raid or presence gets a short summary with its duration', async () => {
   const b = await bot();
   await b.observe(true);
-  await b.clock.advanceMinutes(135);
-  await b.observe(true); // 22:15, last seen online
+  await b.stayOnline(135); // 22:15, last seen online
 
   await closeStream(b);
 
-  assert.deepEqual(reports(b), [
-    'Stream report, 2026-01-05 (2h 15m): no support, no raid, nobody present.',
+  assert.deepEqual(summaries(b), [
+    'Stream summary, 2026-01-05 (2h 15m): no support, no raid, nobody present.',
   ]);
 });
 
 const alice = { id: '1001', login: 'alice', displayName: 'Alice' };
 const bob = { id: '1002', login: 'bob', displayName: 'Bob' };
 
-test('the report counts and lists the viewers present, in order of arrival', async () => {
+test('the summary counts and lists the viewers present, in order of arrival', async () => {
   const b = await bot();
   await b.observe(true);
   await b.message(bob, 'hello');
   await b.clock.advanceMinutes(5);
   await b.message(alice, 'hi');
   await b.message(bob, 'again');
-  await b.clock.advanceMinutes(40);
-  await b.observe(true);
+  await b.stayOnline(40);
 
   await closeStream(b);
 
-  assert.deepEqual(reports(b), [
-    ['Stream report, 2026-01-05 (45m)', 'Supports: none', 'Raids: none', 'Present (2): Bob, Alice'].join('\n'),
+  assert.deepEqual(summaries(b), [
+    ['Stream summary, 2026-01-05 (45m)', 'Supports: none', 'Raids: none', 'Present (2): Bob, Alice'].join('\n'),
   ]);
 });
 
 const dave = { id: '3001', login: 'dave_streams', displayName: 'Dave_Streams' };
 const erin = { id: '3002', login: 'erin', displayName: 'Erin' };
 
-test('the report lists the raids received during the stream only', async () => {
+test('the summary lists the raids received during the stream only', async () => {
   const b = await bot();
   await b.core.callTool('set_switch', { name: 'raid_shoutout', on: false });
   await b.core.handle({ type: 'raid', raider: erin, viewerCount: 3 }); // before the stream
   await b.clock.advanceMinutes(10);
   await b.observe(true);
   await b.core.handle({ type: 'raid', raider: dave, viewerCount: 12 });
-  await b.clock.advanceMinutes(60);
-  await b.observe(true);
+  await b.stayOnline(60);
 
   await closeStream(b);
 
-  assert.deepEqual(reports(b), [
-    ['Stream report, 2026-01-05 (1h 0m)', 'Supports: none', 'Raids: Dave_Streams (12 viewers)', 'Present (0)'].join('\n'),
+  assert.deepEqual(summaries(b), [
+    ['Stream summary, 2026-01-05 (1h 0m)', 'Supports: none', 'Raids: Dave_Streams (12 viewers)', 'Present (0)'].join('\n'),
   ]);
 });
 
-test('the report gives the supports of the stream by type and by viewer, with anonymous gifts', async () => {
+test('the summary gives the supports from the start of the stream to its closing, by type and by viewer, with anonymous gifts', async () => {
   const b = await bot();
   await b.core.handle({ type: 'bits', viewer: erin, amount: 1000 }); // before the stream
   await b.clock.advanceMinutes(10);
@@ -87,18 +84,17 @@ test('the report gives the supports of the stream by type and by viewer, with an
   await b.core.handle({ type: 'bits', viewer: alice, amount: 100 });
   await b.core.handle({ type: 'bits', viewer: alice, amount: 400 });
   await b.message({ id: '9', login: 'StreamElements' }, 'carol just tipped $5.50 PogChamp');
-  await b.clock.advanceMinutes(30);
-  await b.observe(true); // last seen online
+  await b.stayOnline(30); // last seen online
   await b.clock.advanceMinutes(1);
-  await b.core.handle({ type: 'sub', viewer: erin, tier: '1000' }); // after the end of the stream
+  await b.core.handle({ type: 'sub', viewer: erin, tier: '1000' }); // offline, before the stream closes
 
   await closeStream(b);
 
-  assert.deepEqual(reports(b), [
+  assert.deepEqual(summaries(b), [
     [
-      'Stream report, 2026-01-05 (30m)',
+      'Stream summary, 2026-01-05 (30m)',
       'Supports:',
-      '- Subs: Alice',
+      '- Subs: Alice, Erin',
       '- Resubs: Bob (14 months)',
       '- Gifts: Bob ×4, anonymous ×5',
       '- Bits: Alice 500',
@@ -109,12 +105,11 @@ test('the report gives the supports of the stream by type and by viewer, with an
   ]);
 });
 
-test('a stream closed at startup recovery gets its report, once', async () => {
+test('a stream closed at startup recovery gets its summary, once', async () => {
   const b = await bot();
   await b.observe(true);
   await b.message(alice, 'hi');
-  await b.clock.advanceMinutes(50);
-  await b.observe(true);
+  await b.stayOnline(50);
   await b.clock.advanceMinutes(20); // the bot was down
 
   await b.restart();
@@ -123,7 +118,7 @@ test('a stream closed at startup recovery gets its report, once', async () => {
   await b.observe(false);
   await b.restart();
 
-  assert.deepEqual(reports(b), [
-    ['Stream report, 2026-01-05 (50m)', 'Supports: none', 'Raids: none', 'Present (1): Alice'].join('\n'),
+  assert.deepEqual(summaries(b), [
+    ['Stream summary, 2026-01-05 (50m)', 'Supports: none', 'Raids: none', 'Present (1): Alice'].join('\n'),
   ]);
 });

@@ -1,14 +1,13 @@
 import { ToolError, type Context, type Feature } from '../core/feature.ts';
+import { supportTotals, type SupportTotal, type SupportType } from './supports.ts';
 
 /** Support categories of the ranking, with the support types they gather and what they add up. */
-const CATEGORIES = {
-  subs: { types: ['sub', 'resub'], total: 'count(*)' },
-  gifts: { types: ['gift'], total: 'sum(s.quantity)' },
-  bits: { types: ['bits'], total: 'sum(s.amount)' },
-  tips: { types: ['tip'], total: 'sum(s.amount)' },
-} as const;
-
-type Category = keyof typeof CATEGORIES;
+const CATEGORIES: Record<string, { types: SupportType[]; total(t: SupportTotal): number }> = {
+  subs: { types: ['sub', 'resub'], total: (t) => t.count },
+  gifts: { types: ['gift'], total: (t) => t.quantity ?? 0 },
+  bits: { types: ['bits'], total: (t) => t.amount ?? 0 },
+  tips: { types: ['tip'], total: (t) => t.amount ?? 0 },
+};
 
 const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
@@ -24,23 +23,25 @@ function monthBounds(month: unknown): { periodStart: string; periodEnd: string }
   };
 }
 
-function rankSupports(ctx: Context, category: Category, periodStart: string, periodEnd: string) {
-  const { types, total } = CATEGORIES[category];
-  return ctx.db
-    .prepare(
-      `SELECT s.viewer_id AS viewerId,
-              coalesce(v.login, s.viewer_login) AS login,
-              v.display_name AS displayName,
-              ${total} AS total
-       FROM supports s LEFT JOIN viewers v ON v.id = s.viewer_id
-       WHERE s.type IN (${types.map(() => '?').join(', ')})
-         AND s.anonymous = 0
-         AND s.received_at >= ? AND s.received_at < ?
-         AND coalesce(v.login, s.viewer_login) NOT IN (SELECT login FROM ignored_bots)
-       GROUP BY coalesce(s.viewer_id, s.viewer_login)
-       ORDER BY total DESC, login`,
-    )
-    .all(...types, periodStart, periodEnd);
+interface Ranked {
+  viewerId: string | null;
+  login: string | null;
+  displayName: string | null;
+  total: number;
+}
+
+/** Viewers of a category, by decreasing total; anonymous gifts are not ranked. */
+function rankSupports(totals: SupportTotal[], category: string): Ranked[] {
+  const { types, total } = CATEGORIES[category]!;
+  const byViewer = new Map<string, Ranked>();
+  for (const t of totals) {
+    if (t.anonymous || !types.includes(t.type)) continue;
+    const key = t.viewerId ?? `login:${t.login}`;
+    const ranked = byViewer.get(key) ?? { viewerId: t.viewerId, login: t.login, displayName: t.displayName, total: 0 };
+    ranked.total += total(t);
+    byViewer.set(key, ranked);
+  }
+  return [...byViewer.values()].sort((a, b) => b.total - a.total || (a.login ?? '').localeCompare(b.login ?? ''));
 }
 
 function rankPresences(ctx: Context, periodStart: string, periodEnd: string) {
@@ -66,11 +67,9 @@ function rankPresences(ctx: Context, periodStart: string, periodEnd: string) {
  */
 function rankMonth(args: Record<string, unknown>, ctx: Context) {
   const { periodStart, periodEnd } = monthBounds(args.month);
+  const totals = supportTotals(ctx.db, periodStart, periodEnd);
   const supports = Object.fromEntries(
-    (Object.keys(CATEGORIES) as Category[]).map((category) => [
-      category,
-      rankSupports(ctx, category, periodStart, periodEnd),
-    ]),
+    Object.keys(CATEGORIES).map((category) => [category, rankSupports(totals, category)]),
   );
   return { month: args.month, periodStart, periodEnd, supports, presences: rankPresences(ctx, periodStart, periodEnd) };
 }

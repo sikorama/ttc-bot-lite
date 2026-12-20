@@ -18,24 +18,28 @@ export function setSetting(db: Database.Database, key: string, value: string, no
  * first set. Add a line here for a new switch; it is stored as setting
  * `switch.<name>`.
  */
-export const SWITCHES: Record<string, { description: string; default: boolean }> = {
+export const SWITCHES = {
   salutations: { description: 'Greets viewers at their first message.', default: true },
   offline_salutations: { description: 'Greets viewers outside a stream too.', default: false },
   so_shoutout: { description: "Shoutout on a mod's !so @streamer.", default: true },
   raid_shoutout: { description: 'Shoutout of a streamer who raids the channel.', default: true },
-};
+} as const satisfies Record<string, { description: string; default: boolean }>;
 
 export type SwitchName = keyof typeof SWITCHES;
 
-export function isSwitchOn(db: Database.Database, name: SwitchName): boolean {
-  const known = SWITCHES[name];
-  if (!known) throw new Error(`Unknown switch: ${name}`);
-  const value = getSetting(db, `switch.${name}`);
-  return value === undefined ? known.default : value === 'on';
+const SWITCH_NAMES = Object.keys(SWITCHES) as SwitchName[];
+
+function isSwitchName(name: unknown): name is SwitchName {
+  return typeof name === 'string' && Object.hasOwn(SWITCHES, name);
 }
 
-function allSwitches(db: Database.Database): Record<string, boolean> {
-  return Object.fromEntries(Object.keys(SWITCHES).map((name) => [name, isSwitchOn(db, name)]));
+export function isSwitchOn(db: Database.Database, name: SwitchName): boolean {
+  const value = getSetting(db, `switch.${name}`);
+  return value === undefined ? SWITCHES[name].default : value === 'on';
+}
+
+function allSwitches(db: Database.Database): Record<SwitchName, boolean> {
+  return Object.fromEntries(SWITCH_NAMES.map((name) => [name, isSwitchOn(db, name)])) as Record<SwitchName, boolean>;
 }
 
 /** Settings stored as key/value, and the MCP tools on switches. */
@@ -66,14 +70,14 @@ export const switches: Feature = {
       inputSchema: {
         type: 'object',
         properties: {
-          name: { type: 'string', enum: Object.keys(SWITCHES) },
+          name: { type: 'string', enum: SWITCH_NAMES },
           on: { type: 'boolean' },
         },
         required: ['name', 'on'],
       },
       run(args, ctx) {
-        if (typeof args.name !== 'string' || !(args.name in SWITCHES)) {
-          throw new ToolError(`Unknown switch: ${String(args.name)}. Known: ${Object.keys(SWITCHES).join(', ')}.`);
+        if (!isSwitchName(args.name)) {
+          throw new ToolError(`Unknown switch: ${String(args.name)}. Known: ${SWITCH_NAMES.join(', ')}.`);
         }
         if (typeof args.on !== 'boolean') throw new ToolError('on must be a boolean.');
         setSetting(ctx.db, `switch.${args.name}`, args.on ? 'on' : 'off', ctx.nowIso());

@@ -7,13 +7,13 @@ const at = Date.parse('2026-01-05T20:00:00Z');
 test('a stream in the Get Streams data means the channel is online', () => {
   assert.deepEqual(
     observationFromStreams(200, { data: [{ id: '1', type: 'live', user_login: 'thetangerineclub' }] }, at),
-    { type: 'liveObservation', online: true, at },
+    { type: 'streamObservation', online: true, at },
   );
 });
 
 test('empty Get Streams data means the channel is offline', () => {
   assert.deepEqual(observationFromStreams(200, { data: [], pagination: {} }, at), {
-    type: 'liveObservation',
+    type: 'streamObservation',
     online: false,
     at,
   });

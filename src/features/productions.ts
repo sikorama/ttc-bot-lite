@@ -64,14 +64,14 @@ export const productions: Feature = {
   tools: {
     publish_production: {
       description:
-        'Posts a reviewed text on Discord and records it as a published production, with its type and covered period. For a thanks, pass the periodStart and periodEnd returned by get_thanks_data: the next thanks starts after periodEnd.',
+        'Posts a reviewed text on Discord and records it as a published production, with its type and covered period. For a thanks, pass the periodStart and periodEnd returned by get_thanks_data: the next thanks starts at periodEnd.',
       inputSchema: {
         type: 'object',
         properties: {
           type: { type: 'string', enum: [...PRODUCTION_TYPES] },
           text: { type: 'string', description: 'The reviewed text, posted as is.' },
-          periodStart: { type: ['string', 'null'], description: 'Start of the covered period (ISO 8601, exclusive), null from the start of the data.' },
-          periodEnd: { type: 'string', description: 'End of the covered period (ISO 8601, inclusive).' },
+          periodStart: { type: ['string', 'null'], description: 'Start of the covered period (ISO 8601, inclusive), null from the start of the data.' },
+          periodEnd: { type: 'string', description: 'End of the covered period (ISO 8601, exclusive).' },
         },
         required: ['type', 'text', 'periodEnd'],
         additionalProperties: false,

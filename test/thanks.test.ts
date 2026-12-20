@@ -42,6 +42,7 @@ test('the thanks data lists the mods seen in the chat, not the other viewers', a
   await bot.message({ ...bob, badges: ['moderator'] }, 'hello');
   await bot.message(alice, 'hi');
   await bot.message({ id: '1003', login: 'carol', displayName: 'Carol', badges: ['subscriber', 'moderator'] }, 'yo');
+  await bot.clock.advanceMinutes(1);
 
   const data = (await bot.core.callTool('get_thanks_data', {})) as ThanksData;
 
@@ -49,6 +50,18 @@ test('the thanks data lists the mods seen in the chat, not the other viewers', a
     { viewerId: '1002', login: 'bob', displayName: 'Bob' },
     { viewerId: '1003', login: 'carol', displayName: 'Carol' },
   ]);
+});
+
+test('the broadcaster is not among the mods of the thanks data', async () => {
+  const bot = await startTestCore('2026-01-05T20:00:00Z');
+
+  await bot.message({ id: '1000', login: 'thetangerineclub', displayName: 'TheTangerineClub', badges: ['broadcaster'] }, 'hi all');
+  await bot.message({ ...bob, badges: ['moderator'] }, 'hello');
+  await bot.clock.advanceMinutes(1);
+
+  const data = (await bot.core.callTool('get_thanks_data', {})) as ThanksData;
+
+  assert.deepEqual(data.mods, [{ viewerId: '1002', login: 'bob', displayName: 'Bob' }]);
 });
 
 test('publishing a thanks posts its text on Discord and records it with its type, period and publication date', async () => {
@@ -80,6 +93,7 @@ test('after a thanks is published, the thanks data covers only what came after i
   const bot = await startTestCore('2026-01-05T20:00:00Z');
   await bot.core.handle({ type: 'sub', viewer: alice, tier: '1000' });
   await bot.message({ ...bob, badges: ['moderator'] }, 'hello');
+  await bot.clock.advanceMinutes(1);
   const first = (await bot.core.callTool('get_thanks_data', {})) as ThanksData;
   await bot.clock.advanceMinutes(5);
   // Received while the thanks is being reviewed: it belongs to the next one.
@@ -93,11 +107,12 @@ test('after a thanks is published, the thanks data covers only what came after i
   });
   await bot.clock.advanceMinutes(60);
   await bot.message({ id: '1003', login: 'carol', displayName: 'Carol', badges: ['moderator'] }, 'yo');
+  await bot.clock.advanceMinutes(1);
 
   const next = (await bot.core.callTool('get_thanks_data', {})) as ThanksData;
 
-  assert.equal(next.periodStart, '2026-01-05T20:00:00.000Z');
-  assert.equal(next.periodEnd, '2026-01-05T21:10:00.000Z');
+  assert.equal(next.periodStart, '2026-01-05T20:01:00.000Z');
+  assert.equal(next.periodEnd, '2026-01-05T21:12:00.000Z');
   assert.deepEqual(next.supports, [
     { viewerId: '1001', login: 'alice', displayName: 'Alice', anonymous: false, type: 'bits', count: 1, quantity: null, amount: 100 },
   ]);
@@ -114,6 +129,7 @@ test('a monthly ranking published in between does not move the start of the next
     periodStart: '2026-01-01T00:00:00Z',
     periodEnd: '2026-02-01T00:00:00Z',
   });
+  await bot.clock.advanceMinutes(1);
   const data = (await bot.core.callTool('get_thanks_data', {})) as ThanksData;
 
   assert.equal(data.periodStart, null);
@@ -124,7 +140,7 @@ test('publishing refuses an unknown production type, posting nothing', async () 
   const bot = await startTestCore();
 
   await assert.rejects(
-    bot.core.callTool('publish_production', { type: 'report', text: 'x', periodEnd: '2026-01-05T20:00:00Z' }),
+    bot.core.callTool('publish_production', { type: 'stream_summary', text: 'x', periodEnd: '2026-01-05T20:00:00Z' }),
     /type must be one of thanks, monthly_ranking/,
   );
   assert.deepEqual(bot.discord.sent, []);
@@ -134,10 +150,50 @@ test('publishing refuses an unknown production type, posting nothing', async () 
 test('a tip from a login never seen in the chat is listed under that login', async () => {
   const bot = await startTestCore();
   await bot.message({ id: '9', login: 'streamelements' }, 'dave just tipped $5.00 PogChamp');
+  await bot.clock.advanceMinutes(1);
 
   const data = (await bot.core.callTool('get_thanks_data', {})) as ThanksData;
 
   assert.deepEqual(data.supports, [
     { viewerId: null, login: 'dave', displayName: null, anonymous: false, type: 'tip', count: 1, quantity: null, amount: 5 },
   ]);
+});
+
+test('a support received at the end of the period of a published thanks belongs to the next thanks', async () => {
+  const bot = await startTestCore('2026-01-05T20:00:00Z');
+  const first = (await bot.core.callTool('get_thanks_data', {})) as ThanksData;
+  await bot.core.handle({ type: 'sub', viewer: alice, tier: '1000' }); // at first.periodEnd
+  await bot.core.callTool('publish_production', { type: 'thanks', text: 'Thanks!', periodStart: null, periodEnd: first.periodEnd });
+  await bot.clock.advanceMinutes(1);
+
+  const next = (await bot.core.callTool('get_thanks_data', {})) as ThanksData;
+
+  assert.deepEqual(first.supports, []);
+  assert.equal(next.periodStart, first.periodEnd);
+  assert.deepEqual(next.supports.map((s) => [s.login, s.type]), [['alice', 'sub']]);
+});
+
+test('supports from an ignored bot are left out of the thanks data', async () => {
+  const bot = await startTestCore('2026-01-05T20:00:00Z');
+  await bot.core.handle({ type: 'bits', viewer: { id: '66', login: 'nightbot', displayName: 'Nightbot' }, amount: 1 });
+  await bot.core.handle({ type: 'bits', viewer: alice, amount: 10 });
+  await bot.clock.advanceMinutes(1);
+
+  const data = (await bot.core.callTool('get_thanks_data', {})) as ThanksData;
+
+  assert.deepEqual(data.supports.map((s) => s.login), ['alice']);
+});
+
+test('a tip is credited to the viewer most recently seen under its login', async () => {
+  const bot = await startTestCore('2026-01-05T20:00:00Z');
+  await bot.message({ id: '501', login: 'dave' }, 'hi'); // an old account, since renamed
+  await bot.clock.advanceMinutes(10);
+  await bot.message({ id: '502', login: 'Dave' }, 'hello');
+  await bot.clock.advanceMinutes(10);
+  await bot.message({ id: '9', login: 'streamelements' }, 'Dave just tipped $5.00 PogChamp');
+  await bot.clock.advanceMinutes(1);
+
+  const data = (await bot.core.callTool('get_thanks_data', {})) as ThanksData;
+
+  assert.deepEqual(data.supports.map((s) => s.viewerId), ['502']);
 });

@@ -1,9 +1,14 @@
 import type { ChatMessage, IgnoredBotMessage } from '../core/events.ts';
+import type Database from 'better-sqlite3';
 import type { Context, Feature } from '../core/feature.ts';
-import { recordViewer } from './viewers.ts';
+import { recordViewer, viewerByLogin } from './viewers.ts';
+
+/** The types of support, as stored in supports.type. */
+export const SUPPORT_TYPES = ['sub', 'resub', 'gift', 'bits', 'tip'] as const;
+export type SupportType = (typeof SUPPORT_TYPES)[number];
 
 interface SupportRow {
-  type: 'sub' | 'resub' | 'gift' | 'bits' | 'tip';
+  type: SupportType;
   viewerId: string | null;
   viewerLogin: string | null;
   anonymous?: boolean;
@@ -40,13 +45,59 @@ function recordTip(event: ChatMessage | IgnoredBotMessage, ctx: Context): void {
   const match = TIP_ANNOUNCEMENT.exec(event.text);
   if (!match) return;
   const login = match[1]!.toLowerCase();
-  const known = ctx.db.prepare('SELECT id FROM viewers WHERE login = ?').get(login) as { id: string } | undefined;
+  const known = viewerByLogin(ctx.db, login);
   recordSupport(ctx, {
     type: 'tip',
     viewerId: known?.id ?? null,
     viewerLogin: login,
     amount: parseFloat(match[2]!),
   });
+}
+
+/** Supports of one type from one viewer (or the anonymous gifts) over a period. */
+export interface SupportTotal {
+  type: SupportType;
+  viewerId: string | null;
+  /** Login of the viewer, or the login a tip named; null for anonymous gifts. */
+  login: string | null;
+  displayName: string | null;
+  anonymous: boolean;
+  /** Number of supports. */
+  count: number;
+  /** Subs: one per support; gifts: subs offered. Null for bits and tips. */
+  quantity: number | null;
+  /** Bits, or tip amount in dollars. */
+  amount: number | null;
+  /** Highest cumulative months of the resubs. */
+  cumulativeMonths: number | null;
+}
+
+/**
+ * Supports received in [periodStart, periodEnd) (from the start of the data
+ * when periodStart is null), totalled by type and by viewer, anonymous gifts
+ * together, in order of first support. Ignored bots are left out. Thanks,
+ * monthly ranking and stream summary all count supports through here.
+ */
+export function supportTotals(db: Database.Database, periodStart: string | null, periodEnd: string): SupportTotal[] {
+  const rows = db
+    .prepare(
+      `SELECT s.type,
+              s.viewer_id AS viewerId,
+              CASE WHEN s.anonymous = 1 THEN NULL ELSE coalesce(v.login, s.viewer_login) END AS login,
+              CASE WHEN s.anonymous = 1 THEN NULL ELSE v.display_name END AS displayName,
+              s.anonymous,
+              count(*) AS count,
+              sum(s.quantity) AS quantity,
+              sum(s.amount) AS amount,
+              max(s.cumulative_months) AS cumulativeMonths
+       FROM supports s LEFT JOIN viewers v ON v.id = s.viewer_id
+       WHERE (@periodStart IS NULL OR s.received_at >= @periodStart) AND s.received_at < @periodEnd
+         AND (s.anonymous = 1 OR coalesce(v.login, s.viewer_login) NOT IN (SELECT login FROM ignored_bots))
+       GROUP BY s.type, s.anonymous, coalesce(s.viewer_id, s.viewer_login)
+       ORDER BY min(s.id)`,
+    )
+    .all({ periodStart, periodEnd }) as (Omit<SupportTotal, 'anonymous'> & { anonymous: number })[];
+  return rows.map((row) => ({ ...row, anonymous: row.anonymous === 1 }));
 }
 
 /** Records every support to the channel, in or out of a stream. */
@@ -57,7 +108,7 @@ export const supports: Feature = {
       id: 'supports-001',
       sql: `CREATE TABLE supports (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        type TEXT NOT NULL CHECK (type IN ('sub', 'resub', 'gift', 'bits', 'tip')),
+        type TEXT NOT NULL CHECK (type IN (${SUPPORT_TYPES.map((t) => `'${t}'`).join(', ')})),
         received_at TEXT NOT NULL,
         viewer_id TEXT,
         viewer_login TEXT,

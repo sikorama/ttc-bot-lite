@@ -23,8 +23,8 @@ export interface ChatMessage {
 }
 
 /** The Helix poller saw the channel online or offline at `at` (epoch ms). */
-export interface LiveObservation {
-  type: 'liveObservation';
+export interface StreamObservation {
+  type: 'streamObservation';
   online: boolean;
   at: number;
 }
@@ -66,7 +66,7 @@ export interface Raid {
   viewerCount: number;
 }
 
-export type InputEvent = ChatMessage | LiveObservation | Sub | Resub | Gift | Bits | Raid;
+export type InputEvent = ChatMessage | StreamObservation | Sub | Resub | Gift | Bits | Raid;
 
 // ---- Events emitted by features ----
 

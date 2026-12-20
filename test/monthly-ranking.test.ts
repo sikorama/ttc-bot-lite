@@ -69,9 +69,8 @@ test('the monthly ranking ranks viewers by number of streams with a presence, a 
   const stream = async (...viewers: (typeof alice)[]) => {
     await bot.observe(true);
     for (const viewer of viewers) await bot.message(viewer, 'hi');
-    await bot.clock.advanceMinutes(60);
+    await bot.stayOnline(60);
     await bot.message(bob, 'still there'); // after midnight for the first stream
-    await bot.observe(true);
     await bot.clock.advanceMinutes(16);
     await bot.observe(false);
     await bot.clock.advanceMinutes(24 * 60);
