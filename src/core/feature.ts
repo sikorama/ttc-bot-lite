@@ -1,0 +1,50 @@
+import type Database from 'better-sqlite3';
+import type { BotEvent, BotEventType, EventOf } from './events.ts';
+import type { ChatSender, Clock, DiscordSender } from './ports.ts';
+
+/** What a feature receives to act: the ports, the database and emit(). */
+export interface Context {
+  clock: Clock;
+  chat: ChatSender;
+  discord: DiscordSender;
+  db: Database.Database;
+  /** Connection opened read-only (the same as db when none was given, as in tests). */
+  readOnlyDb: Database.Database;
+  /** Dispatches a domain event to every feature, in feature order. */
+  emit(event: BotEvent): Promise<void>;
+  /** Current time as an ISO 8601 UTC string, the format of every date column. */
+  nowIso(): string;
+}
+
+/** A schema change, applied once at startup. Ids must be globally unique. */
+export interface Migration {
+  id: string;
+  sql: string;
+}
+
+/** An MCP tool, called by name with JSON arguments. */
+export interface Tool {
+  description: string;
+  /** JSON Schema of the arguments object. */
+  inputSchema: Record<string, unknown>;
+  run(args: Record<string, unknown>, ctx: Context): unknown | Promise<unknown>;
+}
+
+export type EventHandlers = {
+  [T in BotEventType]?: (event: EventOf<T>, ctx: Context) => void | Promise<void>;
+};
+
+/**
+ * A feature plugs into the core with its own migrations, event handlers,
+ * MCP tools and startup step. Register it in src/features/index.ts.
+ */
+export interface Feature {
+  name: string;
+  migrations?: Migration[];
+  on?: EventHandlers;
+  tools?: Record<string, Tool>;
+  /** Runs at startup, after all migrations. */
+  start?(ctx: Context): void | Promise<void>;
+}
+
+export class ToolError extends Error {}

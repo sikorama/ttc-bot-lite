@@ -1,0 +1,139 @@
+import Database from 'better-sqlite3';
+import { startCore, type Core } from '../../src/core/core.ts';
+import type { ChatSender, Clock, DiscordSender, TimerHandle } from '../../src/core/ports.ts';
+import type { ChatMessage } from '../../src/core/events.ts';
+
+const MINUTE = 60_000;
+
+/** Clock whose time only moves when the test calls advance(). */
+export class FakeClock implements Clock {
+  #now: number;
+  #timers: { id: number; at: number; fn: () => void }[] = [];
+  #nextId = 1;
+
+  constructor(start: number) {
+    this.#now = start;
+  }
+
+  now(): number {
+    return this.#now;
+  }
+
+  setTimeout(fn: () => void, ms: number): TimerHandle {
+    const id = this.#nextId++;
+    this.#timers.push({ id, at: this.#now + ms, fn });
+    return id;
+  }
+
+  clearTimeout(handle: TimerHandle): void {
+    this.#timers = this.#timers.filter((t) => t.id !== handle);
+  }
+
+  /** Moves time forward, firing due timers in order. */
+  async advance(ms: number): Promise<void> {
+    const target = this.#now + ms;
+    for (;;) {
+      const due = this.#timers
+        .filter((t) => t.at <= target)
+        .sort((a, b) => a.at - b.at || a.id - b.id)[0];
+      if (!due) break;
+      this.#timers = this.#timers.filter((t) => t !== due);
+      this.#now = due.at;
+      due.fn();
+      await flush();
+    }
+    this.#now = target;
+  }
+
+  async advanceMinutes(minutes: number): Promise<void> {
+    await this.advance(minutes * MINUTE);
+  }
+}
+
+async function flush(): Promise<void> {
+  await new Promise((resolve) => setImmediate(resolve));
+}
+
+export interface Sent {
+  at: number;
+  text: string;
+}
+
+export class FakeChat implements ChatSender {
+  readonly sent: Sent[] = [];
+  readonly #clock: Clock;
+  constructor(clock: Clock) {
+    this.#clock = clock;
+  }
+  async say(text: string): Promise<void> {
+    this.sent.push({ at: this.#clock.now(), text });
+  }
+}
+
+export class FakeDiscord implements DiscordSender {
+  readonly sent: Sent[] = [];
+  readonly #clock: Clock;
+  constructor(clock: Clock) {
+    this.#clock = clock;
+  }
+  async send(text: string): Promise<void> {
+    this.sent.push({ at: this.#clock.now(), text });
+  }
+}
+
+export interface ViewerSpec {
+  id: string;
+  login: string;
+  displayName?: string;
+  badges?: string[];
+}
+
+/**
+ * A core wired to a controllable clock, a fake chat, a fake Discord and an
+ * in-memory SQLite database. restart() builds a new core on the same database
+ * and clock, as a bot restart would.
+ */
+export async function startTestCore(start = '2026-01-05T20:00:00Z') {
+  const db = new Database(':memory:');
+  const clock = new FakeClock(Date.parse(start));
+  const chat = new FakeChat(clock);
+  const discord = new FakeDiscord(clock);
+  let core: Core = await startCore({ clock, chat, discord, db });
+
+  return {
+    get core() {
+      return core;
+    },
+    clock,
+    chat,
+    discord,
+    async restart(): Promise<void> {
+      core = await startCore({ clock, chat, discord, db });
+    },
+    /** Rows of a read-only SQL query, through the MCP SQL tool. */
+    async sql(query: string): Promise<Record<string, unknown>[]> {
+      const result = (await core.callTool('query_sql', { sql: query })) as {
+        rows: Record<string, unknown>[];
+      };
+      return result.rows;
+    },
+    async observe(online: boolean): Promise<void> {
+      await core.handle({ type: 'liveObservation', online, at: clock.now() });
+    },
+    async message(viewer: ViewerSpec, text: string): Promise<void> {
+      const event: ChatMessage = {
+        type: 'chatMessage',
+        viewer: {
+          id: viewer.id,
+          login: viewer.login,
+          displayName: viewer.displayName ?? viewer.login,
+        },
+        badges: viewer.badges ?? [],
+        text,
+      };
+      await core.handle(event);
+    },
+  };
+}
+
+export type TestBot = Awaited<ReturnType<typeof startTestCore>>;
