@@ -31,6 +31,8 @@ const REQUIRED = [
 
 const MIN_MCP_TOKEN_LENGTH = 32;
 
+export const DEFAULT_DATABASE_PATH = 'data/ttc-bot.sqlite';
+
 /** Reads the configuration; throws a ConfigError naming what is missing or wrong. */
 export function loadConfig(env: Record<string, string | undefined>): Config {
   const value = (name: string) => env[name]?.trim() || undefined;
@@ -61,6 +63,6 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     discordWebhookUrl: get('DISCORD_WEBHOOK_URL'),
     mcpToken,
     mcpPort,
-    databasePath: value('DATABASE_PATH') ?? 'data/ttc-bot.sqlite',
+    databasePath: value('DATABASE_PATH') ?? DEFAULT_DATABASE_PATH,
   };
 }
