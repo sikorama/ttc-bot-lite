@@ -1,5 +1,7 @@
 import type { Feature } from '../core/feature.ts';
+import { geocoding } from './geocoding.ts';
 import { ignoredBots } from './ignoredBots.ts';
+import { localisations } from './localisations.ts';
 import { presences } from './presences.ts';
 import { sqlQuery } from './sqlQuery.ts';
 import { streams } from './streams.ts';
@@ -12,4 +14,6 @@ export const features: Feature[] = [
   streams,
   presences,
   sqlQuery,
+  geocoding,
+  localisations,
 ];

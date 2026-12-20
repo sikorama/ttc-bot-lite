@@ -107,6 +107,8 @@ export async function startTestCore(start = '2026-01-05T20:00:00Z') {
     clock,
     chat,
     discord,
+    /** The bot's database, for setup steps run outside the core (e.g. the cities import). */
+    db,
     async restart(): Promise<void> {
       core = await startCore({ clock, chat, discord, db });
     },

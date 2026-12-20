@@ -43,6 +43,18 @@ claude mcp add --transport http ttc-bot http://127.0.0.1:8787/mcp \
 
 Sans tunnel ou sans jeton valide, le serveur ne répond pas (`401`).
 
+## Importer les villes (géocodage de `!from`)
+
+`!from` cherche la localisation dans une table de villes, à remplir une fois (puis à chaque nouvelle version du fichier) depuis la base *World Cities Database – Basic* de simplemaps. Le fichier se télécharge à la main sur <https://simplemaps.com/data/world-cities>, et se range dans `cities/` (non versionné) :
+
+```sh
+npm run import-cities -- cities/worldcities.csv
+```
+
+La commande écrit dans la base de `DATABASE_PATH` (même défaut que le bot), crée le schéma au besoin et remplace l'import précédent ; elle prend environ une seconde. Les localisations déjà enregistrées gardent leurs coordonnées.
+
+Données des villes : [simplemaps.com](https://simplemaps.com/data/world-cities), *World Cities Database – Basic*, sous licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
 ## Tests
 
 ```sh
