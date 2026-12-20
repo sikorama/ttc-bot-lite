@@ -79,3 +79,84 @@ test('a chat line longer than an IRC line allows is cut to 500 characters', () =
   assert.equal(line.length, 500);
   assert.ok(line.endsWith('…'));
 });
+
+// USERNOTICE tags as tmi.js 1.8.5 hands them over (sub, resub, gifts).
+const notice = {
+  'user-id': '555',
+  login: 'bob',
+  'display-name': 'Bob',
+  'msg-param-sub-plan': '1000',
+};
+const methods = { prime: false, plan: '1000', planName: 'Channel Subscription' };
+const bob = { id: '555', login: 'bob', displayName: 'Bob' };
+
+test('a sub becomes a sub event with the viewer from the tags and the tier', () => {
+  assert.deepEqual(tmiTranslations.subscription('#c', 'Bob', methods, 'hi', { ...notice, 'msg-id': 'sub' }), [
+    { type: 'sub', viewer: bob, tier: '1000' },
+  ]);
+});
+
+test("a resub carries its cumulative months, '1' turned into true by tmi.js included", () => {
+  const tags = { ...notice, 'msg-id': 'resub', 'msg-param-sub-plan': 'Prime', 'msg-param-cumulative-months': '14' };
+  assert.deepEqual(tmiTranslations.resub('#c', 'Bob', 0, 'yay', tags, { ...methods, plan: 'Prime' }), [
+    { type: 'resub', viewer: bob, tier: 'Prime', cumulativeMonths: 14 },
+  ]);
+  const [first] = tmiTranslations.resub('#c', 'Bob', 0, '', { ...tags, 'msg-param-cumulative-months': true }, methods);
+  assert.equal(first?.type === 'resub' && first.cumulativeMonths, 1);
+});
+
+test('a single gift is one sub credited to its gifter, not part of a batch', () => {
+  const tags = { ...notice, 'msg-id': 'subgift', 'msg-param-recipient-user-name': 'carol' };
+  assert.deepEqual(tmiTranslations.subgift('#c', 'Bob', 0, 'Carol', methods, tags), [
+    {
+      type: 'gift',
+      gifter: bob,
+      count: 1,
+      tier: '1000',
+      partOfBatch: false,
+      rawTags: { 'msg-id': 'subgift', login: 'bob', 'user-id': '555', 'msg-param-recipient-user-name': 'carol' },
+    },
+  ]);
+});
+
+test('a batch is one gift of N subs; its per-recipient gifts, sharing the community gift id, are part of it', () => {
+  const batchTags = { ...notice, 'msg-id': 'submysterygift', 'msg-param-community-gift-id': '987', 'msg-param-mass-gift-count': '5' };
+  const [batch] = tmiTranslations.submysterygift('#c', 'Bob', 5, methods, batchTags);
+  assert.equal(batch?.type === 'gift' && batch.count, 5);
+  assert.equal(batch?.type === 'gift' && batch.partOfBatch, false);
+  assert.equal(batch?.type === 'gift' && batch.rawTags?.['msg-param-community-gift-id'], '987');
+
+  const partTags = { ...notice, 'msg-id': 'subgift', 'msg-param-community-gift-id': '987' };
+  const [part] = tmiTranslations.subgift('#c', 'Bob', 0, 'Carol', methods, partTags);
+  assert.equal(part?.type === 'gift' && part.partOfBatch, true);
+});
+
+test('a gift from ananonymousgifter, or an anon gift event, has no gifter', () => {
+  const anonTags = { 'user-id': '274598607', login: 'ananonymousgifter', 'display-name': 'AnAnonymousGifter', 'msg-param-sub-plan': '1000' };
+  const [single] = tmiTranslations.subgift('#c', 'AnAnonymousGifter', 0, 'Carol', methods, { ...anonTags, 'msg-id': 'subgift' });
+  const [batch] = tmiTranslations.submysterygift('#c', 'AnAnonymousGifter', 3, methods, { ...anonTags, 'msg-id': 'submysterygift' });
+  const [anonSingle] = tmiTranslations.anonsubgift('#c', 0, 'Carol', methods, { 'msg-id': 'anonsubgift', 'msg-param-sub-plan': '1000' });
+  const [anonBatch] = tmiTranslations.anonsubmysterygift('#c', 4, methods, { 'msg-id': 'anonsubmysterygift', 'msg-param-sub-plan': '1000' });
+
+  for (const event of [single, batch, anonSingle, anonBatch]) {
+    assert.equal(event?.type === 'gift' && event.gifter, null);
+  }
+  assert.deepEqual(
+    [single, batch, anonSingle, anonBatch].map((e) => e?.type === 'gift' && e.count),
+    [1, 3, 1, 4],
+  );
+
+  const [anonPart] = tmiTranslations.anonsubgift('#c', 0, 'Carol', methods, {
+    'msg-id': 'anonsubgift',
+    'msg-param-community-gift-id': '987',
+  });
+  assert.equal(anonPart?.type === 'gift' && anonPart.partOfBatch, true);
+});
+
+test('a cheer also becomes a bits event with its amount', () => {
+  const events = tmiTranslations.cheer('#c', { ...tags, bits: '100' }, 'Cheer100 great stream');
+  assert.deepEqual(
+    events.filter((e) => e.type === 'bits'),
+    [{ type: 'bits', viewer: { id: '12345', login: 'alice', displayName: 'Alice' }, amount: 100 }],
+  );
+});

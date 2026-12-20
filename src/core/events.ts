@@ -50,6 +50,8 @@ export interface Gift {
   tier: string;
   /** True for one gift of a batch already announced as a whole. */
   partOfBatch: boolean;
+  /** IRC tags that tell gifts and batches apart, kept to check that rule on real gifts. */
+  rawTags?: Record<string, string>;
 }
 
 export interface Bits {
