@@ -1,5 +1,6 @@
 import type { Feature } from '../core/feature.ts';
 import { ignoredBots } from './ignoredBots.ts';
+import { monthlyRanking } from './monthlyRanking.ts';
 import { presences } from './presences.ts';
 import { productions } from './productions.ts';
 import { sqlQuery } from './sqlQuery.ts';
@@ -18,4 +19,5 @@ export const features: Feature[] = [
   supports,
   productions,
   thanks,
+  monthlyRanking,
 ];
