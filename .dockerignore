@@ -1,0 +1,10 @@
+.git
+.claude
+.scratch
+.env
+node_modules
+data
+cities
+docs
+test
+*.md

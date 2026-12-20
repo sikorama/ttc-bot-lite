@@ -1,0 +1,20 @@
+services:
+  bot:
+    build: .
+    image: ttc-bot
+    container_name: ttc-bot
+    restart: unless-stopped
+    # Réseau de l'hôte : le MCP écoute sur 127.0.0.1 du serveur, atteint par tunnel SSH (ADR 0001).
+    network_mode: host
+    user: "${BOT_UID:-1000}:${BOT_GID:-1000}"
+    env_file: .env
+    environment:
+      DATABASE_PATH: /data/ttc-bot.sqlite
+    volumes:
+      - ${DATA_DIR:-./data}:/data
+      - ${CITIES_DIR:-./cities}:/cities:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

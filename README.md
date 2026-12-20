@@ -55,6 +55,16 @@ La commande écrit dans la base de `DATABASE_PATH` (même défaut que le bot), c
 
 Données des villes : [simplemaps.com](https://simplemaps.com/data/world-cities), *World Cities Database – Basic*, sous licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
+## Docker
+
+Sur le serveur, le bot tourne en conteneur, redémarré automatiquement (`compose.yml`). Le `Makefile` regroupe les opérations ; `make` seul les liste.
+
+1. Cloner le dépôt, créer le `.env` (voir « Lancer le bot ») et déposer le fichier des villes dans `cities/`.
+2. `make build`, puis `make import-cities` (qui démarre aussi le bot).
+3. Ensuite : `make logs`, `make status`, `make restart`, `make backup`, et `make update` pour récupérer le code et relancer.
+
+Le conteneur partage le réseau du serveur (`network_mode: host`) : le MCP écoute donc sur `127.0.0.1` du serveur, comme hors conteneur, et s'atteint par le même tunnel SSH (`make tunnel SERVER=utilisateur@hote` depuis la machine du propriétaire). La base est dans `DATA_DIR` (`./data` par défaut, surchargeable : `make up DATA_DIR=/srv/ttc-bot`) ; le conteneur tourne sous l'UID de l'utilisateur qui lance `make`, pour pouvoir y écrire. L'import des villes arrête le bot le temps de l'import, puis le relance.
+
 ## Tests
 
 ```sh
