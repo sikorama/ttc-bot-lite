@@ -3,6 +3,11 @@ import type { Context, Feature } from '../core/feature.ts';
 
 const MOD_BADGES = ['moderator', 'broadcaster'];
 
+/** A mod for the bot: the moderator or broadcaster badge. */
+export function hasModBadge(badges: string[]): boolean {
+  return badges.some((b) => MOD_BADGES.includes(b));
+}
+
 /**
  * Records a viewer under their Twitch id, refreshing login and display name.
  * isMod is updated only when given (chat messages carry badges, other events do not).
@@ -40,7 +45,7 @@ export const viewers: Feature = {
   ],
   on: {
     chatMessage(event, ctx) {
-      recordViewer(ctx, event.viewer, event.badges.some((b) => MOD_BADGES.includes(b)));
+      recordViewer(ctx, event.viewer, hasModBadge(event.badges));
     },
   },
 };

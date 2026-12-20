@@ -160,3 +160,23 @@ test('a cheer also becomes a bits event with its amount', () => {
     [{ type: 'bits', viewer: { id: '12345', login: 'alice', displayName: 'Alice' }, amount: 100 }],
   );
 });
+
+test('a raid becomes a raid event with the raider from the tags and the viewer count', () => {
+  // tmi.js passes the display name as username, and turns a count of '1' into true.
+  const tags = {
+    'user-id': '777',
+    login: 'dave_streams',
+    'display-name': 'Dave_Streams',
+    'msg-id': 'raid',
+    'msg-param-login': 'dave_streams',
+    'msg-param-displayName': 'Dave_Streams',
+    'msg-param-viewerCount': '42',
+  };
+  const dave = { id: '777', login: 'dave_streams', displayName: 'Dave_Streams' };
+  assert.deepEqual(tmiTranslations.raided('#c', 'Dave_Streams', 42, tags), [
+    { type: 'raid', raider: dave, viewerCount: 42 },
+  ]);
+  assert.deepEqual(tmiTranslations.raided('#c', 'Dave_Streams', 1, { ...tags, 'msg-param-viewerCount': true }), [
+    { type: 'raid', raider: dave, viewerCount: 1 },
+  ]);
+});

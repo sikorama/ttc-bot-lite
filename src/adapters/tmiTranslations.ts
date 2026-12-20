@@ -79,6 +79,12 @@ export const tmiTranslations = {
       anonymous: true,
     });
   },
+
+  /** username is the raider's display name: the identity comes from the tags. */
+  raided(_channel: string, _username: string, viewers: number, tags: TmiTags): InputEvent[] {
+    const raider = noticeViewer(tags);
+    return raider ? [{ type: 'raid', raider, viewerCount: Number(viewers) || 1 }] : [];
+  },
 } satisfies Record<string, (...args: never[]) => InputEvent[]>;
 
 /** Maximum length of an IRC line's text, as Twitch accepts it. */

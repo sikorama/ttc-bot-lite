@@ -6,6 +6,7 @@ import { monthlyRanking } from './monthlyRanking.ts';
 import { presences } from './presences.ts';
 import { productions } from './productions.ts';
 import { salutations } from './salutations.ts';
+import { shoutouts } from './shoutouts.ts';
 import { sqlQuery } from './sqlQuery.ts';
 import { streams } from './streams.ts';
 import { supports } from './supports.ts';
@@ -28,4 +29,5 @@ export const features: Feature[] = [
   monthlyRanking,
   switches,
   salutations,
+  shoutouts,
 ];
