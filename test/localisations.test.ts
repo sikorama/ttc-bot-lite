@@ -11,6 +11,8 @@ const alice = { id: '1001', login: 'alice', displayName: 'Alice' };
 async function botWithCities(start?: string) {
   const bot = await startTestCore(start);
   importCities(bot.db, SAMPLE, bot.clock.now());
+  // These tests look at the commands' replies only, not at salutations.
+  await bot.core.callTool('set_switch', { name: 'salutations', on: false });
   return bot;
 }
 

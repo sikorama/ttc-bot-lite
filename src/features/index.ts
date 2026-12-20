@@ -4,9 +4,11 @@ import { ignoredBots } from './ignoredBots.ts';
 import { localisations } from './localisations.ts';
 import { presences } from './presences.ts';
 import { productions } from './productions.ts';
+import { salutations } from './salutations.ts';
 import { sqlQuery } from './sqlQuery.ts';
 import { streams } from './streams.ts';
 import { supports } from './supports.ts';
+import { switches } from './switches.ts';
 import { thanks } from './thanks.ts';
 import { viewers } from './viewers.ts';
 
@@ -22,4 +24,6 @@ export const features: Feature[] = [
   thanks,
   geocoding,
   localisations,
+  switches,
+  salutations,
 ];

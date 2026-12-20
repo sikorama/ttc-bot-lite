@@ -1,0 +1,82 @@
+import type Database from 'better-sqlite3';
+import { ToolError, type Feature } from '../core/feature.ts';
+
+/** Reads a setting stored as text; undefined when never set. */
+export function getSetting(db: Database.Database, key: string): string | undefined {
+  return db.prepare('SELECT value FROM settings WHERE key = ?').pluck().get(key) as string | undefined;
+}
+
+export function setSetting(db: Database.Database, key: string, value: string, now: string): void {
+  db.prepare(
+    `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+  ).run(key, value, now);
+}
+
+/**
+ * The switches the owner toggles through the MCP, with their value until
+ * first set. Add a line here for a new switch; it is stored as setting
+ * `switch.<name>`.
+ */
+export const SWITCHES: Record<string, { description: string; default: boolean }> = {
+  salutations: { description: 'Greets viewers at their first message.', default: true },
+  offline_salutations: { description: 'Greets viewers outside a stream too.', default: false },
+};
+
+export type SwitchName = keyof typeof SWITCHES;
+
+export function isSwitchOn(db: Database.Database, name: SwitchName): boolean {
+  const known = SWITCHES[name];
+  if (!known) throw new Error(`Unknown switch: ${name}`);
+  const value = getSetting(db, `switch.${name}`);
+  return value === undefined ? known.default : value === 'on';
+}
+
+function allSwitches(db: Database.Database): Record<string, boolean> {
+  return Object.fromEntries(Object.keys(SWITCHES).map((name) => [name, isSwitchOn(db, name)]));
+}
+
+/** Settings stored as key/value, and the MCP tools on switches. */
+export const switches: Feature = {
+  name: 'switches',
+  migrations: [
+    {
+      id: 'settings-001',
+      sql: `CREATE TABLE settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );`,
+    },
+  ],
+  tools: {
+    get_switches: {
+      description: `Reads the switches (true: on). ${Object.entries(SWITCHES)
+        .map(([name, s]) => `${name}: ${s.description}`)
+        .join(' ')}`,
+      inputSchema: { type: 'object', properties: {} },
+      run(_args, ctx) {
+        return allSwitches(ctx.db);
+      },
+    },
+    set_switch: {
+      description: 'Turns a switch on or off, and returns every switch.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', enum: Object.keys(SWITCHES) },
+          on: { type: 'boolean' },
+        },
+        required: ['name', 'on'],
+      },
+      run(args, ctx) {
+        if (typeof args.name !== 'string' || !(args.name in SWITCHES)) {
+          throw new ToolError(`Unknown switch: ${String(args.name)}. Known: ${Object.keys(SWITCHES).join(', ')}.`);
+        }
+        if (typeof args.on !== 'boolean') throw new ToolError('on must be a boolean.');
+        setSetting(ctx.db, `switch.${args.name}`, args.on ? 'on' : 'off', ctx.nowIso());
+        return allSwitches(ctx.db);
+      },
+    },
+  },
+};
