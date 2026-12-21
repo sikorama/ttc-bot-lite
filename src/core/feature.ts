@@ -22,7 +22,17 @@ export interface Migration {
   sql: string;
 }
 
-/** An MCP tool, called by name with JSON arguments. */
+/** An image a tool returns: the MCP adapter sends it as image content, not in the JSON. */
+export interface ToolImage {
+  name: string;
+  mimeType: 'image/png';
+  data: Buffer;
+}
+
+/**
+ * An MCP tool, called by name with JSON arguments. Its result is sent as JSON;
+ * a result object may carry `images: ToolImage[]`, sent as images after the JSON.
+ */
 export interface Tool {
   description: string;
   /** JSON Schema of the arguments object. */

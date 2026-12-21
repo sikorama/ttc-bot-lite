@@ -16,5 +16,6 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY src ./src
+COPY assets ./assets
 USER node
 CMD ["node", "src/main.ts"]

@@ -4,7 +4,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { Core } from '../core/core.ts';
-import { ToolError } from '../core/feature.ts';
+import { ToolError, type ToolImage } from '../core/feature.ts';
 
 /** Only loopback: the MCP is reached through an SSH tunnel (ADR 0001). */
 export const MCP_HOST = '127.0.0.1';
@@ -17,6 +17,27 @@ export function bearerMatches(header: string | undefined, token: string): boolea
   const given = Buffer.from(match[1] as string);
   const expected = Buffer.from(token);
   return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+type ToolContent =
+  | { type: 'text'; text: string }
+  | { type: 'image'; mimeType: string; data: string };
+
+function hasImages(result: unknown): result is { images: ToolImage[] } {
+  return typeof result === 'object' && result !== null && Array.isArray((result as { images?: unknown }).images);
+}
+
+/**
+ * MCP content of a tool result: the result as a JSON text block, then its
+ * `images`, if any, as base64 image blocks (left out of the JSON).
+ */
+export function toolContent(result: unknown): ToolContent[] {
+  if (!hasImages(result)) return [{ type: 'text', text: JSON.stringify(result ?? null, null, 2) }];
+  const { images, ...rest } = result;
+  return [
+    { type: 'text', text: JSON.stringify(rest, null, 2) },
+    ...images.map((image): ToolContent => ({ type: 'image', mimeType: image.mimeType, data: image.data.toString('base64') })),
+  ];
 }
 
 export interface McpServerOptions {
@@ -86,7 +107,7 @@ function buildServer(core: McpServerOptions['core'], log: (message: string) => v
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     try {
       const result = await core.callTool(request.params.name, request.params.arguments ?? {});
-      return { content: [{ type: 'text', text: JSON.stringify(result ?? null, null, 2) }] };
+      return { content: toolContent(result) };
     } catch (error) {
       if (!(error instanceof ToolError)) log(`MCP: tool ${request.params.name} failed: ${(error as Error).stack}`);
       const message = error instanceof ToolError ? error.message : 'Internal error, see the bot log.';

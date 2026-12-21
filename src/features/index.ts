@@ -1,6 +1,7 @@
 import type { Feature } from '../core/feature.ts';
 import { geocoding } from './geocoding.ts';
 import { ignoredBots } from './ignoredBots.ts';
+import { localisationImages } from './localisationImages/index.ts';
 import { localisations } from './localisations.ts';
 import { monthlyRanking } from './monthlyRanking.ts';
 import { presences } from './presences.ts';
@@ -27,6 +28,7 @@ export const features: Feature[] = [
   thanks,
   geocoding,
   localisations,
+  localisationImages,
   monthlyRanking,
   switches,
   salutations,
