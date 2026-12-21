@@ -5,6 +5,14 @@ import { normalizeLogin } from './viewers.ts';
 /** Defaults taken from the old bot. */
 export const DEFAULT_IGNORED_BOTS = ['streamelements', 'songlistbot', 'nightbot', 'streamlabs'];
 
+/**
+ * SQL condition true when `login`, an SQL expression of a stored (normalized)
+ * login, is not an ignored bot. The one rule for leaving the bots out of a query.
+ */
+export function notIgnoredBotSql(login: string): string {
+  return `${login} NOT IN (SELECT login FROM ignored_bots)`;
+}
+
 export function isIgnoredBot(db: Database.Database, login: string): boolean {
   return db.prepare('SELECT 1 FROM ignored_bots WHERE login = ?').get(normalizeLogin(login)) !== undefined;
 }

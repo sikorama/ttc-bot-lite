@@ -22,15 +22,12 @@ interface GeoJsonFeature {
     | { type: 'MultiPolygon'; coordinates: Ring[][] };
 }
 
-let cached: Basemap | undefined;
-
-/** The Natural Earth 1:110m countries shipped in assets/, read once. */
-export function naturalEarthBasemap(): Basemap {
-  cached ??= {
+/** Reads the Natural Earth 1:110m countries shipped in assets/. */
+export function loadNaturalEarthBasemap(): Basemap {
+  return {
     countries: (JSON.parse(readFileSync(NATURAL_EARTH, 'utf8')).features as GeoJsonFeature[]).map((f) => ({
       continent: f.properties.continent,
       rings: f.geometry.type === 'Polygon' ? f.geometry.coordinates : f.geometry.coordinates.flat(),
     })),
   };
-  return cached;
 }

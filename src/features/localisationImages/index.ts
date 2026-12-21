@@ -1,6 +1,8 @@
 import type Database from 'better-sqlite3';
-import { ToolError, type Context, type Feature, type ToolImage } from '../../core/feature.ts';
-import { naturalEarthBasemap } from './basemap.ts';
+import { DISCORD_MAX } from '../../adapters/discordWebhook.ts';
+import { ToolError, ToolResultWithImages, type Context, type Feature, type ToolImage } from '../../core/feature.ts';
+import { notIgnoredBotSql } from '../ignoredBots.ts';
+import { loadNaturalEarthBasemap, type Basemap } from './basemap.ts';
 import { svgToPng } from './png.ts';
 import { VIEW_NAMES, isViewName, renderView, type CountedLocalisation, type ViewName } from './views.ts';
 
@@ -10,7 +12,7 @@ function countedLocalisations(db: Database.Database): CountedLocalisation[] {
     .prepare(
       `SELECT l.city, l.country, l.iso2, l.latitude, l.longitude
        FROM localisations l JOIN viewers v ON v.id = l.viewer_id
-       WHERE lower(v.login) NOT IN (SELECT login FROM ignored_bots)`,
+       WHERE ${notIgnoredBotSql('v.login')}`,
     )
     .all() as CountedLocalisation[];
 }
@@ -28,23 +30,30 @@ function viewsArg(views: unknown): ViewName[] {
   return VIEW_NAMES.filter((v) => views.includes(v));
 }
 
-/** Discord's limit on a message's text. */
-const CAPTION_MAX = 2000;
-
 function captionArg(caption: unknown): string | undefined {
   if (caption === undefined) return undefined;
   if (typeof caption !== 'string') throw new ToolError('caption must be a string.');
-  if (caption.length > CAPTION_MAX) {
-    throw new ToolError(`caption is ${caption.length} characters long; Discord accepts ${CAPTION_MAX} at most.`);
+  if (caption.length > DISCORD_MAX) {
+    throw new ToolError(`caption is ${caption.length} characters long; Discord accepts ${DISCORD_MAX} at most.`);
   }
   return caption;
 }
 
+function svgArg(svg: unknown): boolean {
+  if (svg === undefined) return false;
+  if (typeof svg !== 'boolean') throw new ToolError('svg must be a boolean.');
+  return svg;
+}
+
+/** Read when the feature starts, so that a missing or broken asset shows at startup. */
+let loadedBasemap: Basemap | undefined;
+
 /** Each view asked for, with its summary and SVG, and its PNG image. */
 function renderImages(args: Record<string, unknown>, ctx: Context) {
+  const basemap = loadedBasemap;
+  if (basemap === undefined) throw new Error('The basemap is loaded when the localisationImages feature starts.');
   const names = viewsArg(args.views);
   const localisations = countedLocalisations(ctx.db);
-  const basemap = naturalEarthBasemap();
   const views = names.map((view) => ({ view, ...renderView(view, localisations, basemap) }));
   const images: ToolImage[] = views.map(({ view, svg }) => ({
     name: `${view}.png`,
@@ -63,14 +72,28 @@ const viewsSchema = {
 /** The viewer maps, drawn from the localisations, previewed through the MCP. */
 export const localisationImages: Feature = {
   name: 'localisationImages',
+  start() {
+    loadedBasemap = loadNaturalEarthBasemap();
+  },
   tools: {
     preview_localisation_images: {
       description:
         'Draws the viewer maps from the localisations (ignored bots left out) and returns, for each view, ' +
-        'the summary of what it shows and its SVG, plus the PNG images. Posts nothing.',
-      inputSchema: { type: 'object', properties: { views: viewsSchema } },
+        'the summary of what it shows (and its SVG when svg is true), plus the PNG images. Posts nothing.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          views: viewsSchema,
+          svg: { type: 'boolean', description: 'Also return the SVG of each view. False when absent.' },
+        },
+      },
       run(args, ctx) {
-        return renderImages(args, ctx);
+        const withSvg = svgArg(args.svg);
+        const { views, images } = renderImages(args, ctx);
+        return new ToolResultWithImages(
+          { views: views.map(({ view, summary, svg }) => (withSvg ? { view, summary, svg } : { view, summary })) },
+          images,
+        );
       },
     },
     publish_localisation_images: {
@@ -81,7 +104,7 @@ export const localisationImages: Feature = {
         type: 'object',
         properties: {
           views: viewsSchema,
-          caption: { type: 'string', maxLength: CAPTION_MAX, description: 'Text posted with the images.' },
+          caption: { type: 'string', maxLength: DISCORD_MAX, description: 'Text posted with the images.' },
         },
       },
       async run(args, ctx) {

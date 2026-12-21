@@ -10,7 +10,7 @@ export interface CountryBar {
 export interface CountryBreakdownSummary {
   title: string;
   subtitle: string;
-  /** Viewers whose country is known. */
+  /** Viewers whose country is known (ISO code and name). */
   viewers: number;
   countries: number;
   /** The first countries, most viewers first, then by name. */
@@ -31,14 +31,29 @@ const BAR_GAP = 10;
 const FONT_SIZE = 18;
 const BARS_TOP = HEADER_HEIGHT + 16;
 
-function ranking(localisations: CountedLocalisation[]): CountryBar[] {
-  const counts = new Map<string, number>();
-  for (const { country } of localisations) {
-    if (country !== null) counts.set(country, (counts.get(country) ?? 0) + 1);
+/** The name most localisations give the country, the first in alphabetical order on a tie. */
+function mainName(names: Map<string, number>): string {
+  return [...names].sort(([a, m], [b, n]) => n - m || a.localeCompare(b, 'en'))[0]![0];
+}
+
+/**
+ * The countries, counted by ISO code as on the maps, each under its most
+ * frequent name, most viewers first then by name; and the viewers counted.
+ */
+function ranking(localisations: CountedLocalisation[]): { ranked: CountryBar[]; viewers: number } {
+  const byIso = new Map<string, Map<string, number>>();
+  let viewers = 0;
+  for (const { iso2, country } of localisations) {
+    if (iso2 === null || country === null) continue;
+    viewers++;
+    const names = byIso.get(iso2) ?? new Map<string, number>();
+    names.set(country, (names.get(country) ?? 0) + 1);
+    byIso.set(iso2, names);
   }
-  return [...counts]
-    .map(([country, viewers]) => ({ country, viewers }))
+  const ranked = [...byIso.values()]
+    .map((names) => ({ country: mainName(names), viewers: [...names.values()].reduce((a, b) => a + b, 0) }))
     .sort((a, b) => b.viewers - a.viewers || a.country.localeCompare(b.country, 'en'));
+  return { ranked, viewers };
 }
 
 /** A horizontal bar with rounded right corners; width is at least the corner radius. */
@@ -52,11 +67,10 @@ function bar(y: number, width: number, color: string): string {
 
 /** The breakdown by country: the first countries in bars, the others in one grey bar. */
 export function renderCountryBreakdown(localisations: CountedLocalisation[]): RenderedView<CountryBreakdownSummary> {
-  const ranked = ranking(localisations);
+  const { ranked, viewers } = ranking(localisations);
   const top = ranked.slice(0, TOP);
   const rest = ranked.slice(TOP);
   const others = rest.length > 0 ? { countries: rest.length, viewers: rest.reduce((n, c) => n + c.viewers, 0) } : null;
-  const viewers = ranked.reduce((n, c) => n + c.viewers, 0);
   const subtitle =
     `${plural(viewers, 'viewer')} in ${plural(ranked.length, 'country', 'countries')}` +
     (others ? ` · top ${TOP}` : '');

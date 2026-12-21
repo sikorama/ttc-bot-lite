@@ -1,7 +1,7 @@
 import type { Basemap } from './basemap.ts';
 import { renderCountryBreakdown } from './countryBreakdown.ts';
 import { equalEarth } from './projections.ts';
-import { regionalMap, renderViewerMap } from './viewerMap.ts';
+import { regionalMap, renderViewerMap, type Bounds } from './viewerMap.ts';
 
 /** A localisation counted on the images: those of ignored bots are left out beforehand. */
 export interface CountedLocalisation {
@@ -20,6 +20,26 @@ export interface RenderedView<Summary = unknown> {
 
 type ViewRenderer = (localisations: CountedLocalisation[], basemap: Basemap) => RenderedView;
 
+/** The regional viewer maps, in publication order. Adding a region is adding an entry here. */
+const REGIONS = {
+  europe: { title: 'Where the viewers are in Europe', bounds: { west: -25, east: 45, south: 34, north: 71 } },
+  north_america: {
+    title: 'Where the viewers are in North America',
+    bounds: { west: -170, east: -52, south: 7, north: 72 },
+  },
+  south_america: {
+    title: 'Where the viewers are in South America',
+    bounds: { west: -82, east: -34, south: -56, north: 13 },
+  },
+} satisfies Record<string, { title: string; bounds: Bounds }>;
+
+const REGION_VIEWS = Object.fromEntries(
+  Object.entries(REGIONS).map(([name, { title, bounds }]): [string, ViewRenderer] => [
+    name,
+    (localisations, basemap) => renderViewerMap(regionalMap(title, bounds), localisations, basemap),
+  ]),
+) as Record<keyof typeof REGIONS, ViewRenderer>;
+
 /**
  * Every view, in publication order. Adding a view is adding an entry here:
  * the tools take their names and their order from this table.
@@ -37,24 +57,7 @@ const VIEWS = {
       localisations,
       basemap,
     ),
-  europe: (localisations, basemap) =>
-    renderViewerMap(
-      regionalMap('Where the viewers are in Europe', { west: -25, east: 45, south: 34, north: 71 }),
-      localisations,
-      basemap,
-    ),
-  north_america: (localisations, basemap) =>
-    renderViewerMap(
-      regionalMap('Where the viewers are in North America', { west: -170, east: -52, south: 7, north: 72 }),
-      localisations,
-      basemap,
-    ),
-  south_america: (localisations, basemap) =>
-    renderViewerMap(
-      regionalMap('Where the viewers are in South America', { west: -82, east: -34, south: -56, north: 13 }),
-      localisations,
-      basemap,
-    ),
+  ...REGION_VIEWS,
   countries: (localisations) => renderCountryBreakdown(localisations),
 } satisfies Record<string, ViewRenderer>;
 

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ToolError } from '../src/core/feature.ts';
+import { ToolError, ToolResultWithImages } from '../src/core/feature.ts';
 import { importCities } from '../src/features/geocoding.ts';
 import { startTestCore, type TestBot } from './support/harness.ts';
 
@@ -24,7 +24,7 @@ interface WorldSummary {
 }
 
 interface Preview {
-  views: { view: string; summary: WorldSummary; svg: string }[];
+  views: { view: string; summary: WorldSummary; svg?: string }[];
   images: { name: string; mimeType: string; data: Buffer }[];
 }
 
@@ -41,7 +41,9 @@ async function from(bot: TestBot, login: string, place: string): Promise<void> {
 }
 
 async function preview(bot: TestBot, args: Record<string, unknown> = {}): Promise<Preview> {
-  return (await bot.core.callTool('preview_localisation_images', args)) as Preview;
+  const result = await bot.core.callTool('preview_localisation_images', args);
+  assert.ok(result instanceof ToolResultWithImages);
+  return { ...(result.json as Omit<Preview, 'images'>), images: result.images };
 }
 
 test('the world map groups the localisations by 2° cells, at the barycentre of their viewers, most viewers first then north first', async () => {
@@ -126,6 +128,25 @@ test('the preview returns each view as a PNG 3200 px wide, and posts nothing', a
     assert.equal(pngWidth(data), 3200);
   }
   assert.deepEqual(bot.discord.sent, []);
+});
+
+test('the preview returns the SVG of each view only when svg is true', async () => {
+  const bot = await botWithCities();
+  await from(bot, 'alice', 'Besançon, France');
+
+  const without = await preview(bot, { views: ['world', 'countries'] });
+  const withSvg = await preview(bot, { views: ['world', 'countries'], svg: true });
+
+  assert.deepEqual(
+    without.views.map((v) => 'svg' in v),
+    [false, false],
+  );
+  assert.deepEqual(
+    withSvg.views.map((v) => v.svg?.startsWith('<svg')),
+    [true, true],
+  );
+  assert.equal(without.images.length, 2);
+  await assert.rejects(preview(bot, { svg: 'yes' }), ToolError);
 });
 
 test('a map without any viewer is still produced', async () => {
@@ -329,4 +350,32 @@ test('the breakdown by country leaves out the ignored bots and the localisations
   assert.equal(summary.others, null);
   assert.equal(summary.viewers, 3);
   assert.equal(summary.countries, 2);
+});
+
+test('the breakdown and the maps count the countries by their ISO code, the breakdown naming each by its most frequent name', async () => {
+  const bot = await startTestCore();
+  await bot.core.callTool('set_switch', { name: 'salutations', on: false });
+  const dir = mkdtempSync(join(tmpdir(), 'ttc-bot-names-'));
+  const csv = join(dir, 'cities.csv');
+  writeFileSync(
+    csv,
+    [
+      '"city","city_ascii","lat","lng","country","iso2","iso3","population"',
+      '"Boston","Boston","42.36","-71.06","United States","US","USA","1000"',
+      '"Denver","Denver","39.74","-104.99","United States","US","USA","1000"',
+      '"Austin","Austin","30.27","-97.74","USA","US","USA","1000"',
+    ].join('\n'),
+  );
+  importCities(bot.db, csv, bot.clock.now());
+  rmSync(dir, { recursive: true });
+  await from(bot, 'alice', 'Boston');
+  await from(bot, 'bob', 'Denver');
+  await from(bot, 'carol', 'Austin');
+
+  const { views } = await preview(bot, { views: ['world', 'countries'] });
+  const breakdown = views[1]!.summary as unknown as CountriesSummary;
+
+  assert.deepEqual(breakdown.top, [{ country: 'United States', viewers: 3 }]);
+  assert.equal(breakdown.countries, 1);
+  assert.equal(views[0]!.summary.countries, 1);
 });

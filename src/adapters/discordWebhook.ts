@@ -46,12 +46,13 @@ export function webhookFilesBody(files: DiscordFile[], caption?: string): FormDa
 
 /** Posts to a Discord webhook, one request per part, mentions disabled. */
 export function discordWebhook(url: string): DiscordSender {
-  async function post(body: () => RequestInit, retried = false): Promise<void> {
-    const response = await fetch(url, { method: 'POST', ...body(), signal: AbortSignal.timeout(30_000) });
+  /** Text messages get 10 s; messages with files, heavier, get 30 s. */
+  async function post(body: () => RequestInit, timeoutMs: number, retried = false): Promise<void> {
+    const response = await fetch(url, { method: 'POST', ...body(), signal: AbortSignal.timeout(timeoutMs) });
     if (response.status === 429 && !retried) {
       const { retry_after } = (await response.json().catch(() => ({}))) as { retry_after?: number };
       await new Promise((resolve) => setTimeout(resolve, Math.ceil((retry_after ?? 1) * 1000)));
-      return post(body, true);
+      return post(body, timeoutMs, true);
     }
     if (!response.ok) {
       throw new Error(`Discord webhook refused the message (HTTP ${response.status}): ${await response.text()}`);
@@ -61,14 +62,17 @@ export function discordWebhook(url: string): DiscordSender {
   return {
     async send(text) {
       for (const content of splitForDiscord(text)) {
-        await post(() => ({
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
-        }));
+        await post(
+          () => ({
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
+          }),
+          10_000,
+        );
       }
     },
     async sendFiles(files, caption) {
-      await post(() => ({ body: webhookFilesBody(files, caption) }));
+      await post(() => ({ body: webhookFilesBody(files, caption) }), 30_000);
     },
   };
 }

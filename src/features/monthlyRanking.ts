@@ -1,4 +1,5 @@
 import { ToolError, type Context, type Feature } from '../core/feature.ts';
+import { notIgnoredBotSql } from './ignoredBots.ts';
 import { supportTotals, type SupportTotal, type SupportType } from './supports.ts';
 
 /** Support categories of the ranking, with the support types they gather and what they add up. */
@@ -52,7 +53,7 @@ function rankPresences(ctx: Context, periodStart: string, periodEnd: string) {
        JOIN streams st ON st.id = p.stream_id
        JOIN viewers v ON v.id = p.viewer_id
        WHERE st.started_at >= ? AND st.started_at < ?
-         AND v.login NOT IN (SELECT login FROM ignored_bots)
+         AND ${notIgnoredBotSql('v.login')}
        GROUP BY p.viewer_id
        ORDER BY total DESC, login`,
     )

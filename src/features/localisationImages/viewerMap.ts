@@ -166,6 +166,9 @@ export function sizeKeyValues(max: number): number[] {
   return values;
 }
 
+/** Look of the circles, on the map and in the size key: separated by a rim of the background colour. */
+const CIRCLES_GROUP = `<g fill="${COLORS.data}" fill-opacity="0.85" stroke="${COLORS.background}" stroke-width="1.5"`;
+
 function circle(x: number, y: number, r: number): string {
   return `<circle cx="${fixed(x)}" cy="${fixed(y)}" r="${fixed(r)}"/>`;
 }
@@ -178,7 +181,7 @@ function sizeKey(max: number, radius: (viewers: number) => number, mapBottom: nu
   const base = mapBottom - MARGIN;
   const labelX = centreX + MAX_RADIUS + 26;
   const out = [text(MARGIN, base - 2 * radius(values[0]!) - 16, 'Viewers', { size: 15, bold: true })];
-  out.push(`<g fill="${COLORS.data}" fill-opacity="0.85" stroke="${COLORS.background}" stroke-width="1.5">`);
+  out.push(`${CIRCLES_GROUP}>`);
   for (const v of values) out.push(circle(centreX, base - radius(v), radius(v)));
   out.push('</g>');
   // Labels from the largest value down, kept a line apart when the circle tops are close.
@@ -272,7 +275,7 @@ export function renderViewerMap(
     `<g clip-path="url(#map)" fill="${COLORS.land}" stroke="${COLORS.background}" stroke-width="0.8" stroke-linejoin="round">`,
     ...landPaths(view, basemap, toPixels),
     '</g>',
-    `<g clip-path="url(#map)" fill="${COLORS.data}" fill-opacity="0.85" stroke="${COLORS.background}" stroke-width="1.5">`,
+    `${CIRCLES_GROUP} clip-path="url(#map)">`,
     ...cells.map((c) => {
       const [x, y] = toPixels(c.longitude, c.latitude);
       return circle(x, y, radius(c.viewers));

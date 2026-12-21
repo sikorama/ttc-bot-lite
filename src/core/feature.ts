@@ -30,8 +30,21 @@ export interface ToolImage {
 }
 
 /**
- * An MCP tool, called by name with JSON arguments. Its result is sent as JSON;
- * a result object may carry `images: ToolImage[]`, sent as images after the JSON.
+ * A tool result that carries images: the MCP adapter sends `json` as JSON,
+ * then the images as image content. Any other result is sent as JSON only.
+ */
+export class ToolResultWithImages {
+  readonly json: unknown;
+  readonly images: ToolImage[];
+  constructor(json: unknown, images: ToolImage[]) {
+    this.json = json;
+    this.images = images;
+  }
+}
+
+/**
+ * An MCP tool, called by name with JSON arguments. Its result is sent as JSON,
+ * or, when it is a ToolResultWithImages, as JSON then images.
  */
 export interface Tool {
   description: string;

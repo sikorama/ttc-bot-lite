@@ -1,16 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { ToolError } from '../src/core/feature.ts';
+import { ToolError, ToolResultWithImages } from '../src/core/feature.ts';
 import { importCities } from '../src/features/geocoding.ts';
 import { VIEW_NAMES } from '../src/features/localisationImages/views.ts';
 import { startTestCore } from './support/harness.ts';
 
 const SAMPLE = fileURLToPath(new URL('./fixtures/worldcities-sample.csv', import.meta.url));
-
-interface Preview {
-  images: { name: string; data: Buffer }[];
-}
 
 async function botWithViewers() {
   const bot = await startTestCore();
@@ -42,7 +38,9 @@ test('publishing posts one Discord message with the images of the asked views, i
 test('the published images are those the preview gives at the same moment', async () => {
   const bot = await botWithViewers();
 
-  const { images } = (await bot.core.callTool('preview_localisation_images', { views: ['world'] })) as Preview;
+  const preview = await bot.core.callTool('preview_localisation_images', { views: ['world'] });
+  assert.ok(preview instanceof ToolResultWithImages);
+  const { images } = preview;
   await bot.core.callTool('publish_localisation_images', { views: ['world'] });
 
   const [post] = bot.discord.posts;

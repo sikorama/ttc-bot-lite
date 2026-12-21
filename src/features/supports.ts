@@ -1,6 +1,7 @@
 import type { ChatMessage, IgnoredBotMessage } from '../core/events.ts';
 import type Database from 'better-sqlite3';
 import type { Context, Feature } from '../core/feature.ts';
+import { notIgnoredBotSql } from './ignoredBots.ts';
 import { recordViewer, viewerByLogin } from './viewers.ts';
 
 /** The types of support, as stored in supports.type. */
@@ -92,7 +93,7 @@ export function supportTotals(db: Database.Database, periodStart: string | null,
               max(s.cumulative_months) AS cumulativeMonths
        FROM supports s LEFT JOIN viewers v ON v.id = s.viewer_id
        WHERE (@periodStart IS NULL OR s.received_at >= @periodStart) AND s.received_at < @periodEnd
-         AND (s.anonymous = 1 OR coalesce(v.login, s.viewer_login) NOT IN (SELECT login FROM ignored_bots))
+         AND (s.anonymous = 1 OR ${notIgnoredBotSql('coalesce(v.login, s.viewer_login)')})
        GROUP BY s.type, s.anonymous, coalesce(s.viewer_id, s.viewer_login)
        ORDER BY min(s.id)`,
     )

@@ -1,6 +1,6 @@
 # Assets
 
-Files read by the bot at run time, without network access.
+Fichiers lus par le bot à l'exécution, sans accès réseau.
 
-- `natural-earth/countries-110m.geojson`: country outlines from Natural Earth, Admin 0 – Countries at 1:110m (https://www.naturalearthdata.com/), public domain. Attributes reduced to `continent`, coordinates rounded to 0.01°. Basemap of the viewer maps.
-- `fonts/`: DejaVu Sans, regular and bold, licence in `fonts/LICENSE`. The images are rendered with these fonts only, never the machine's.
+- `natural-earth/countries-110m.geojson` : contours des pays de Natural Earth, Admin 0 – Countries au 1:110m (https://www.naturalearthdata.com/), domaine public. Attributs réduits à `continent`, coordonnées arrondies à 0,01°. Fond de carte des cartes des viewers, lu au démarrage de la feature.
+- `fonts/` : DejaVu Sans, normale et grasse, licence dans `fonts/LICENSE`. Les images sont rendues avec ces seules polices, jamais celles de la machine.
