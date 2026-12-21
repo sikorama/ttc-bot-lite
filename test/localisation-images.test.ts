@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -86,7 +86,7 @@ test('views lists the views to produce, all of them when absent; an unknown view
 
   assert.deepEqual(
     (await preview(bot)).views.map((v) => v.view),
-    ['world', 'europe', 'north_america', 'south_america'],
+    ['world', 'europe', 'north_america', 'south_america', 'countries'],
   );
   await assert.rejects(preview(bot, { views: ['world', 'moon'] }), (e: Error) => {
     assert.ok(e instanceof ToolError);
@@ -118,11 +118,12 @@ test('the preview returns each view as a PNG 3200 px wide, and posts nothing', a
       ['europe.png', 'image/png'],
       ['north_america.png', 'image/png'],
       ['south_america.png', 'image/png'],
+      ['countries.png', 'image/png'],
     ],
   );
-  for (const image of images) {
-    assert.deepEqual(image.data.subarray(0, 8), PNG_SIGNATURE);
-    assert.equal(pngWidth(image.data), 3200);
+  for (const { data } of images) {
+    assert.deepEqual(data.subarray(0, 8), PNG_SIGNATURE);
+    assert.equal(pngWidth(data), 3200);
   }
   assert.deepEqual(bot.discord.sent, []);
 });
@@ -164,33 +165,36 @@ test('a regional map groups by 0.5° cells and leaves out the localisations outs
   );
 });
 
-/** A cities file holding only these cities, as [name, latitude, longitude]. */
-function citiesFile(cities: [string, number, number][]): string {
-  const path = join(mkdtempSync(join(tmpdir(), 'cities-')), 'cities.csv');
-  const rows = cities.map(([name, lat, lng]) => `"${name}","${name}","${lat}","${lng}","Europe","EU","EUR","1000"`);
-  writeFileSync(path, ['"city","city_ascii","lat","lng","country","iso2","iso3","population"', ...rows].join('\n'));
-  return path;
+/** A gazetteer holding only these cities, as [name, latitude, longitude]. */
+function importOnly(bot: TestBot, cities: [string, number, number][]): void {
+  const dir = mkdtempSync(join(tmpdir(), 'ttc-bot-cities-'));
+  const csv = join(dir, 'cities.csv');
+  writeFileSync(
+    csv,
+    [
+      '"city","city_ascii","lat","lng","country","iso2","iso3","population"',
+      ...cities.map(([name, lat, lng]) => `"${name}","${name}","${lat}","${lng}","Europe","EU","EUR","1000"`),
+    ].join('\n'),
+  );
+  importCities(bot.db, csv, bot.clock.now());
+  rmSync(dir, { recursive: true });
 }
 
 test('a regional map names the city with most viewers of each of its 8 most populated cells', async () => {
   const bot = await startTestCore();
   await bot.core.callTool('set_switch', { name: 'salutations', on: false });
-  importCities(
-    bot.db,
-    citiesFile([
-      ['Madrid', 40.42, -3.7],
-      ['Rome', 41.89, 12.48],
-      ['Berlin', 52.52, 13.4],
-      ['London', 51.51, -0.13],
-      ['Paris', 48.86, 2.35],
-      ['Saint-Denis', 48.94, 2.36], // the cell of Paris
-      ['Oslo', 59.91, 10.75],
-      ['Athens', 37.98, 23.73],
-      ['Warsaw', 52.23, 21.01],
-      ['Dublin', 53.35, -6.26],
-    ]),
-    bot.clock.now(),
-  );
+  importOnly(bot, [
+    ['Madrid', 40.42, -3.7],
+    ['Rome', 41.89, 12.48],
+    ['Berlin', 52.52, 13.4],
+    ['London', 51.51, -0.13],
+    ['Paris', 48.86, 2.35],
+    ['Saint-Denis', 48.94, 2.36], // the cell of Paris
+    ['Oslo', 59.91, 10.75],
+    ['Athens', 37.98, 23.73],
+    ['Warsaw', 52.23, 21.01],
+    ['Dublin', 53.35, -6.26],
+  ]);
   const viewers: [string, number][] = [
     ['Madrid', 9],
     ['Rome', 8],
@@ -242,4 +246,87 @@ test('a region without any viewer is still produced', async () => {
   assert.deepEqual(views[0]!.summary.cells, []);
   assert.deepEqual(views[0]!.summary.cityNames, []);
   assert.equal(pngWidth(images[0]!.data), 3200);
+});
+
+interface CountryBar {
+  country: string;
+  viewers: number;
+}
+
+interface CountriesSummary {
+  viewers: number;
+  countries: number;
+  top: CountryBar[];
+  others: { countries: number; viewers: number } | null;
+}
+
+/** A gazetteer of one city per country, `Land A` to `Land <last>`, each a known country. */
+function importLands(bot: TestBot, count: number): string[] {
+  const lands = Array.from({ length: count }, (_, i) => `Land ${String.fromCharCode(65 + i)}`);
+  const dir = mkdtempSync(join(tmpdir(), 'ttc-bot-lands-'));
+  const csv = join(dir, 'lands.csv');
+  writeFileSync(
+    csv,
+    [
+      '"city","city_ascii","lat","lng","country","iso2","iso3","admin_name","capital","population","id"',
+      ...lands.map((land, i) => {
+        const letter = land.slice(-1);
+        return `"Town ${i}","Town ${i}","${i}","${i}","${land}","${letter}Z","${letter}ZZ","","","1000","${i}"`;
+      }),
+    ].join('\n'),
+  );
+  importCities(bot.db, csv, bot.clock.now());
+  rmSync(dir, { recursive: true });
+  return lands;
+}
+
+async function countriesSummary(bot: TestBot): Promise<CountriesSummary> {
+  const { views } = await preview(bot, { views: ['countries'] });
+  assert.deepEqual(
+    views.map((v) => v.view),
+    ['countries'],
+  );
+  return views[0]!.summary as unknown as CountriesSummary;
+}
+
+test('the breakdown by country ranks the 20 first countries, ties by name, then groups the others', async () => {
+  const bot = await botWithCities();
+  importLands(bot, 23); // Land A … Land W
+  await from(bot, 'w1', 'Land W');
+  await from(bot, 'w2', 'Land W');
+  await from(bot, 'w3', 'Land W');
+  await from(bot, 'c1', 'Land C');
+  await from(bot, 'c2', 'Land C');
+  for (const land of 'ABDEFGHIJKLMNOPQRSTUV') await from(bot, `v${land}`, `Land ${land}`);
+
+  const summary = await countriesSummary(bot);
+
+  assert.deepEqual(summary.top, [
+    { country: 'Land W', viewers: 3 },
+    { country: 'Land C', viewers: 2 },
+    ...[...'ABDEFGHIJKLMNOPQRS'].map((l) => ({ country: `Land ${l}`, viewers: 1 })),
+  ]);
+  assert.deepEqual(summary.others, { countries: 3, viewers: 3 }); // Land T, U and V
+  assert.equal(summary.viewers, 26);
+  assert.equal(summary.countries, 23);
+});
+
+test('the breakdown by country leaves out the ignored bots and the localisations without a country; no others bar when none remain', async () => {
+  const bot = await botWithCities();
+  await from(bot, 'alice', 'Besançon, France');
+  await from(bot, 'bob', 'France'); // a country alone counts
+  await from(bot, 'carol', 'Minas Tirith, Gondor'); // not found: no country
+  await from(bot, 'dave', 'Tokyo, Japan');
+  await from(bot, 'Erin', 'Tokyo, Japan');
+  await bot.core.callTool('add_ignored_bot', { login: 'erin' });
+
+  const summary = await countriesSummary(bot);
+
+  assert.deepEqual(summary.top, [
+    { country: 'France', viewers: 2 },
+    { country: 'Japan', viewers: 1 },
+  ]);
+  assert.equal(summary.others, null);
+  assert.equal(summary.viewers, 3);
+  assert.equal(summary.countries, 2);
 });

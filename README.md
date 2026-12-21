@@ -18,7 +18,7 @@ npm start
 | `CHANNEL_NAME` | oui | Login du compte du bot dans le chat. |
 | `CHANNEL_PASSWORD` | oui | Jeton IRC du compte du bot, avec ou sans le préfixe `oauth:`. |
 | `CLIENT_ID`, `CLIENT_SECRET` | oui | Application Twitch, pour l'API Helix (détection du live). |
-| `DISCORD_WEBHOOK_URL` | oui | Webhook Discord des comptes rendus et des productions. |
+| `DISCORD_WEBHOOK_URL` | oui | Webhook Discord des comptes rendus, des productions et des cartes des viewers. |
 | `MCP_TOKEN` | oui | Jeton bearer du serveur MCP, 32 caractères au moins (`openssl rand -hex 32`). |
 | `TWITCH_CHANNEL` | non | Chaîne servie ; `thetangerineclub` par défaut. |
 | `MCP_PORT` | non | Port du serveur MCP ; `8787` par défaut. |

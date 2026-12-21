@@ -1,4 +1,5 @@
 import type { Basemap } from './basemap.ts';
+import { renderCountryBreakdown } from './countryBreakdown.ts';
 import { equalEarth } from './projections.ts';
 import { regionalMap, renderViewerMap } from './viewerMap.ts';
 
@@ -54,6 +55,7 @@ const VIEWS = {
       localisations,
       basemap,
     ),
+  countries: (localisations) => renderCountryBreakdown(localisations),
 } satisfies Record<string, ViewRenderer>;
 
 export type ViewName = keyof typeof VIEWS;
