@@ -63,3 +63,11 @@ _Avoid_ : weekly thanks, thank you message
 **Classement mensuel** :
 Classement des viewers d'un mois calendaire, par catégorie de soutien et par nombre de streams avec présence.
 _Avoid_ : leaderboard, top, score
+
+**Carte des viewers** :
+Image du monde ou d'une région où les localisations des viewers sont regroupées par zone, la taille de chaque cercle donnant le nombre de viewers.
+_Avoid_ : heatmap, map des stats
+
+**Répartition par pays** :
+Classement des pays par nombre de viewers dont la localisation est dans ce pays.
+_Avoid_ : stats pays, top pays
