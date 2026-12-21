@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { startCore, type Core } from '../../src/core/core.ts';
-import type { ChatSender, Clock, DiscordSender, TimerHandle } from '../../src/core/ports.ts';
+import type { ChatSender, Clock, DiscordFile, DiscordSender, TimerHandle } from '../../src/core/ports.ts';
 import type { ChatMessage } from '../../src/core/events.ts';
 
 const MINUTE = 60_000;
@@ -70,14 +70,36 @@ export class FakeChat implements ChatSender {
   }
 }
 
+export interface PostedFiles {
+  at: number;
+  caption: string | undefined;
+  files: DiscordFile[];
+}
+
 export class FakeDiscord implements DiscordSender {
   readonly sent: Sent[] = [];
+  readonly posts: PostedFiles[] = [];
   readonly #clock: Clock;
+  #refusal: string | undefined;
   constructor(clock: Clock) {
     this.#clock = clock;
   }
+  /** The next send or post fails with this message, as a webhook refusal would. */
+  refuseNext(message: string): void {
+    this.#refusal = message;
+  }
+  #refuse(): void {
+    const refusal = this.#refusal;
+    this.#refusal = undefined;
+    if (refusal !== undefined) throw new Error(refusal);
+  }
   async send(text: string): Promise<void> {
+    this.#refuse();
     this.sent.push({ at: this.#clock.now(), text });
+  }
+  async sendFiles(files: DiscordFile[], caption?: string): Promise<void> {
+    this.#refuse();
+    this.posts.push({ at: this.#clock.now(), caption, files });
   }
 }
 

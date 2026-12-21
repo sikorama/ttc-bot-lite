@@ -14,9 +14,17 @@ export interface ChatSender {
   say(text: string): Promise<void>;
 }
 
-/** Posts a message to the channel's Discord (webhook). */
+/** A file attached to a Discord message. */
+export interface DiscordFile {
+  name: string;
+  data: Buffer;
+}
+
+/** Posts messages to the channel's Discord (webhook), mentions disabled. */
 export interface DiscordSender {
   send(text: string): Promise<void>;
+  /** Posts the files in one message, under an optional caption of 2000 characters at most. */
+  sendFiles(files: DiscordFile[], caption?: string): Promise<void>;
 }
 
 export const systemClock: Clock = {
