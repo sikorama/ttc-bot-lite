@@ -13,7 +13,7 @@ export function searchKey(text: string): string {
 }
 
 /** Parses CSV text (RFC 4180: quoted fields, doubled quotes, commas and newlines inside quotes). */
-function parseCsv(text: string): string[][] {
+export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = '';

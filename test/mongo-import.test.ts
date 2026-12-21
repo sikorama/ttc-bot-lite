@@ -38,15 +38,34 @@ function greeting(username: string, texts: Doc[], lang = false): Doc {
   };
 }
 
+/** Writes a logins file (login,user_id,display_name,status) next to the archive at `archivePath`. */
+function mapping(archivePath: string, rows: string[][] = []): string {
+  const path = join(dirname(archivePath), 'logins.csv');
+  writeFileSync(path, ['login,user_id,display_name,status', ...rows.map((r) => r.join(','))].join('\n') + '\n');
+  return path;
+}
+
+/** A test bot whose cities table holds the sample. */
+async function botWithCities(): Promise<TestBot> {
+  const bot = await startTestCore();
+  importCities(bot.db, SAMPLE, bot.clock.now());
+  return bot;
+}
+
+/** Imports the archive at `path` with the logins file `rows`, for the served channel. */
+function runImport(bot: TestBot, path: string, rows: string[][] = []) {
+  return importMongo(bot.db, path, mapping(path, rows), { channel: 'thetangerineclub', now: bot.clock.now() });
+}
+
 function texts(bot: TestBot): string[] {
   return bot.chat.sent.map((s) => s.text);
 }
 
 test('a viewer with an imported personal line is greeted with it', async (t) => {
-  const bot = await startTestCore();
+  const bot = await botWithCities();
   const path = archive(t, { greetmessages: [greeting('Alice', [{ txt: 'Hi #nickname, aka #atname', enabled: true }])] });
 
-  importMongo(bot.db, path, { channel: 'thetangerineclub', now: bot.clock.now() });
+  runImport(bot, path);
   await bot.observe(true);
   await bot.message(alice, 'hi');
 
@@ -54,7 +73,7 @@ test('a viewer with an imported personal line is greeted with it', async (t) => 
 });
 
 test('only enabled lines for no channel or the served channel are imported, trimmed, #nickname converted', async (t) => {
-  const bot = await startTestCore();
+  const bot = await botWithCities();
   const path = archive(t, {
     greetmessages: [
       greeting('Bob', [
@@ -70,7 +89,7 @@ test('only enabled lines for no channel or the served channel are imported, trim
     ],
   });
 
-  const report = importMongo(bot.db, path, { channel: 'thetangerineclub', now: bot.clock.now() });
+  const report = runImport(bot, path);
 
   const lines = (await bot.core.callTool('list_salutation_lines', { login: 'BOB' })) as { text: string }[];
   assert.deepEqual(
@@ -79,6 +98,11 @@ test('only enabled lines for no channel or the served channel are imported, trim
   );
   assert.deepEqual(await bot.core.callTool('list_salutation_lines', { login: 'carol' }), []);
   assert.deepEqual(report, {
+    localisationLogins: 0,
+    localisationsImported: 0,
+    localisationsWithoutId: 0,
+    localisationDuplicates: 0,
+    viewersCreated: 0,
     personalLinesImported: 3,
     personalLinesDisabled: 2,
     personalLinesOtherChannel: 2,
@@ -90,13 +114,12 @@ test('only enabled lines for no channel or the served channel are imported, trim
 });
 
 test('a viewer of a country whose language lacked lines is greeted with the imported language lines', async (t) => {
-  const bot = await startTestCore();
-  importCities(bot.db, SAMPLE, bot.clock.now());
+  const bot = await botWithCities();
   const path = archive(t, {
     greetmessages: [greeting('ja', [{ txt: ' こんにちは #nickname ', enabled: true }, { txt: 'off', enabled: false }], true)],
   });
 
-  importMongo(bot.db, path, { channel: 'thetangerineclub', now: bot.clock.now() });
+  runImport(bot, path);
   await bot.message({ id: '1004', login: 'jan', displayName: 'Jan' }, '!from Japan');
   await bot.observe(true);
   await bot.clock.advance(8 * 60 * 60_000);
@@ -108,7 +131,7 @@ test('a viewer of a country whose language lacked lines is greeted with the impo
 });
 
 test('a language line is added only when the same text is not already there for that language', async (t) => {
-  const bot = await startTestCore();
+  const bot = await botWithCities();
   const before = (await bot.core.callTool('list_salutation_lines', { language: 'fr' })) as { text: string }[];
   const path = archive(t, {
     greetmessages: [
@@ -120,7 +143,7 @@ test('a language line is added only when the same text is not already there for 
     ],
   });
 
-  const report = importMongo(bot.db, path, { channel: 'thetangerineclub', now: bot.clock.now() });
+  const report = runImport(bot, path);
 
   const after = (await bot.core.callTool('list_salutation_lines', { language: 'fr' })) as { text: string }[];
   assert.deepEqual(after.map((l) => l.text), [...before.map((l) => l.text), 'Coucou #name']);
@@ -141,22 +164,69 @@ async function allLines(bot: TestBot): Promise<unknown> {
 }
 
 test('the import is refused, writing nothing, when the database already has a personal line', async (t) => {
-  const bot = await startTestCore();
+  const bot = await botWithCities();
   await bot.core.callTool('add_salutation_line', { login: 'dave', text: 'Hey #name' });
   const before = await allLines(bot);
   const path = archive(t, SAMPLE_GREETINGS);
 
-  assert.throws(() => importMongo(bot.db, path, { channel: 'thetangerineclub', now: bot.clock.now() }), /personal/);
+  assert.throws(() => runImport(bot, path), /personal/);
 
   assert.deepEqual(await allLines(bot), before);
 });
 
-test('an invalid or compressed archive is refused with a clear message, writing nothing', async (t) => {
+const SAMPLE_ARCHIVE = { ...SAMPLE_GREETINGS, userloc: [userloc('bob', 'Paris', 1_600_000_000_000)] };
+const SAMPLE_LOGINS = [['bob', '1002', 'Bob', 'trouvé']];
+
+async function everything(bot: TestBot): Promise<unknown> {
+  return {
+    lines: await allLines(bot),
+    viewers: await bot.sql('SELECT * FROM viewers ORDER BY id'),
+    localisations: await bot.sql('SELECT * FROM localisations ORDER BY viewer_id'),
+  };
+}
+
+test('the import is refused, writing nothing, when the database already has a localisation', async (t) => {
+  const bot = await botWithCities();
+  await bot.message(alice, '!from Paris');
+  const before = await everything(bot);
+  const path = archive(t, SAMPLE_ARCHIVE);
+
+  assert.throws(() => runImport(bot, path, SAMPLE_LOGINS), /localisations/);
+
+  assert.deepEqual(await everything(bot), before);
+});
+
+test('the import is refused, writing nothing, when the cities table is empty', async (t) => {
   const bot = await startTestCore();
+  const before = await everything(bot);
+  const path = archive(t, SAMPLE_ARCHIVE);
+
+  assert.throws(() => runImport(bot, path, SAMPLE_LOGINS), /cities/);
+
+  assert.deepEqual(await everything(bot), before);
+});
+
+test('a logins file without its columns is refused, writing nothing', async (t) => {
+  const bot = await botWithCities();
+  const before = await everything(bot);
+  const path = archive(t, SAMPLE_ARCHIVE);
+  const logins = join(dirname(path), 'other.csv');
+  writeFileSync(logins, 'name,id\nbob,1002\n');
+
+  assert.throws(
+    () => importMongo(bot.db, path, logins, { channel: 'thetangerineclub', now: bot.clock.now() }),
+    /lacks the columns login, user_id and display_name/,
+  );
+
+  assert.deepEqual(await everything(bot), before);
+});
+
+test('an invalid or compressed archive is refused with a clear message, writing nothing', async (t) => {
+  const bot = await botWithCities();
   const before = await allLines(bot);
   const path = archive(t, SAMPLE_GREETINGS);
   const bytes = readFileSync(path);
-  const run = () => importMongo(bot.db, path, { channel: 'thetangerineclub', now: bot.clock.now() });
+  const run = () => runImport(bot, path);
 
   writeFileSync(path, bytes.subarray(0, bytes.length - 30));
   assert.throws(run, /invalid mongodump archive/);
@@ -168,6 +238,139 @@ test('an invalid or compressed archive is refused with a clear message, writing 
   assert.deepEqual(await allLines(bot), before);
 });
 
+/** A userloc document of the old bot, declared at `timestamp` (a double in ms, or a BSON date). */
+function userloc(name: string, location: string, timestamp: number | Date, channel = 'thetangerineclub'): Doc {
+  return { _id: new ObjectId(), name, location, timestamp, channel, allow: false };
+}
+
+test('an imported viewer finds their localisation, re-geocoded from the text they typed, with !where', async (t) => {
+  const bot = await botWithCities();
+  const path = archive(t, { userloc: [userloc('Alice', 'besancon, france', Date.parse('2021-03-04T05:06:07Z'), 'otherchannel')] });
+
+  runImport(bot, path, [['alice', '1001', 'Alice', 'trouvé']]);
+  await bot.core.callTool('set_switch', { name: 'salutations', on: false });
+  await bot.observe(true);
+  await bot.message(alice, '!where');
+
+  assert.match(texts(bot).at(-1)!, /^@Alice You've told me you were from Besançon, France \(47\.24°N 6\.02°E\)\./);
+  assert.deepEqual(await bot.sql('SELECT declared_at FROM localisations'), [{ declared_at: '2021-03-04T05:06:07.000Z' }]);
+});
+
+test('only the most recent declaration of a login, case ignored, is imported; the old bot dates are doubles or BSON dates', async (t) => {
+  const bot = await botWithCities();
+  const path = archive(t, {
+    userloc: [
+      userloc('Reedley_', 'London', new Date('2022-06-01T00:00:00Z')),
+      userloc('reedley_', 'Paris', Date.parse('2020-01-01T00:00:00Z')),
+      userloc('Bob', 'Lyon', Date.parse('2019-01-01T00:00:00Z')),
+      userloc('bob', 'Marseille', new Date('2023-02-03T00:00:00Z')),
+      userloc('ghost', 'Paris', 1_600_000_000_000),
+      userloc('nobody', 'Paris', 1_600_000_000_000),
+      userloc('bad-login', 'Paris', 1_600_000_000_000),
+    ],
+  });
+
+  const report = runImport(bot, path, [
+    ['reedley_', '2001', 'Reedley_', 'trouvé'],
+    ['bob', '2002', 'BobTheBuilder', 'trouvé'],
+    ['ghost', '', '', 'introuvable'],
+    ['bad-login', '', '', 'login invalide'],
+  ]);
+
+  assert.deepEqual(
+    await bot.sql(
+      `SELECT v.id, v.login, v.display_name, v.is_mod, v.is_broadcaster, v.first_seen_at, v.last_seen_at,
+              l.city, l.declared_at
+       FROM viewers v JOIN localisations l ON l.viewer_id = v.id ORDER BY v.id`,
+    ),
+    [
+      {
+        id: '2001', login: 'reedley_', display_name: 'Reedley_', is_mod: 0, is_broadcaster: 0,
+        first_seen_at: '2022-06-01T00:00:00.000Z', last_seen_at: '2022-06-01T00:00:00.000Z',
+        city: 'London', declared_at: '2022-06-01T00:00:00.000Z',
+      },
+      {
+        id: '2002', login: 'bob', display_name: 'BobTheBuilder', is_mod: 0, is_broadcaster: 0,
+        first_seen_at: '2023-02-03T00:00:00.000Z', last_seen_at: '2023-02-03T00:00:00.000Z',
+        city: 'Marseille', declared_at: '2023-02-03T00:00:00.000Z',
+      },
+    ],
+  );
+  assert.deepEqual(
+    { ...report, personalLinesImported: undefined },
+    {
+      localisationLogins: 5,
+      localisationsImported: 2,
+      localisationsWithoutId: 3,
+      localisationDuplicates: 2,
+      viewersCreated: 2,
+      personalLinesImported: undefined,
+      personalLinesDisabled: 0,
+      personalLinesOtherChannel: 0,
+      personalLinesEmpty: 0,
+      loginsWithPersonalLines: 0,
+      languageLinesAdded: 0,
+      languageLinesAlreadyPresent: 0,
+    },
+  );
+});
+
+test('a place the geocoder does not know is recorded as !from would, as typed', async (t) => {
+  const bot = await botWithCities();
+  const path = archive(t, { userloc: [userloc('alice', 'Atlantis', 1_600_000_000_000)] });
+
+  runImport(bot, path, [['alice', '1001', 'Alice', 'trouvé']]);
+  await bot.core.callTool('set_switch', { name: 'salutations', on: false });
+  await bot.observe(true);
+  await bot.message(alice, '!where');
+
+  assert.match(texts(bot).at(-1)!, /^@Alice You've told me you were from Atlantis\./);
+});
+
+test('an imported viewer is greeted in the language of their country, under their new display name, at their first message', async (t) => {
+  const bot = await botWithCities();
+  const path = archive(t, {
+    userloc: [userloc('jan', 'Japan', 1_600_000_000_000)],
+    greetmessages: [greeting('ja', [{ txt: 'こんにちは #nickname', enabled: true }], true)],
+  });
+  const jan = { id: '1004', login: 'Jan_', displayName: 'JanNew' };
+
+  runImport(bot, path, [['jan', '1004', 'Jan', 'trouvé']]);
+  await bot.observe(true);
+  await bot.message(jan, 'hi');
+  await bot.message(jan, '!where');
+
+  assert.deepEqual(texts(bot)[0], 'こんにちは JanNew');
+  assert.match(texts(bot)[1]!, /^@JanNew You've told me you were from Japan\./);
+  assert.deepEqual(await bot.sql('SELECT login, display_name FROM viewers WHERE id = \'1004\''), [
+    { login: 'jan_', display_name: 'JanNew' },
+  ]);
+});
+
+test('a viewer the bot already knows keeps their record and gets their localisation', async (t) => {
+  const bot = await botWithCities();
+  await bot.core.callTool('set_switch', { name: 'salutations', on: false });
+  await bot.message({ ...alice, displayName: 'AliceNow' }, 'hello');
+  const path = archive(t, { userloc: [userloc('alice', 'Paris', 1_600_000_000_000)] });
+
+  const report = runImport(bot, path, [['alice', '1001', 'Alice', 'trouvé']]);
+
+  assert.deepEqual(await bot.sql('SELECT display_name FROM viewers'), [{ display_name: 'AliceNow' }]);
+  assert.deepEqual(await bot.sql('SELECT city FROM localisations'), [{ city: 'Paris' }]);
+  assert.equal(report.viewersCreated, 0);
+  assert.equal(report.localisationsImported, 1);
+});
+
+test('a mod can set the localisation of an imported viewer who has not spoken yet with !from @login', async (t) => {
+  const bot = await botWithCities();
+  const path = archive(t, { userloc: [userloc('alice', 'Atlantis', 1_600_000_000_000)] });
+
+  runImport(bot, path, [['alice', '1001', 'Alice', 'trouvé']]);
+  await bot.message({ id: '2000', login: 'modo', badges: ['moderator'] }, '!from @Alice Dijon, France');
+
+  assert.deepEqual(await bot.sql('SELECT viewer_id, city FROM localisations'), [{ viewer_id: '1001', city: 'Dijon' }]);
+});
+
 const COMMAND = fileURLToPath(new URL('../src/importMongo.ts', import.meta.url));
 
 function runCommand(args: string[], databasePath: string) {
@@ -175,20 +378,39 @@ function runCommand(args: string[], databasePath: string) {
   return spawnSync(process.execPath, [COMMAND, ...args], { env, encoding: 'utf8' });
 }
 
-test('the command imports into DATABASE_PATH, creating the schema, and prints the report', async (t) => {
-  const path = archive(t, SAMPLE_GREETINGS);
-  const mapping = join(dirname(path), 'logins.csv');
-  writeFileSync(mapping, 'login,user_id,display_name,status\n');
-  const databasePath = join(dirname(path), 'new', 'bot.sqlite');
+const CITIES_COMMAND = fileURLToPath(new URL('../src/importCities.ts', import.meta.url));
 
-  const run = runCommand([path, mapping], databasePath);
+test('the command imports into DATABASE_PATH, after the cities, and prints the report', async (t) => {
+  const path = archive(t, {
+    ...SAMPLE_GREETINGS,
+    userloc: [userloc('alice', 'Paris', 1_600_000_000_000), userloc('ghost', 'Paris', 1_600_000_000_000)],
+  });
+  const logins = mapping(path, [['alice', '1001', 'Alice', 'trouvé'], ['ghost', '', '', 'introuvable']]);
+  const databasePath = join(dirname(path), 'new', 'bot.sqlite');
+  const env = { ...process.env, DATABASE_PATH: databasePath };
+  assert.equal(spawnSync(process.execPath, [CITIES_COMMAND, SAMPLE], { env }).status, 0);
+
+  const run = runCommand([path, logins], databasePath);
 
   assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /2 logins in userloc: 1 localisations imported, 1 left out without a Twitch id, 0 older duplicates left out/);
+  assert.match(run.stdout, /1 viewers created/);
   assert.match(run.stdout, /1 personal salutation lines imported for 1 logins/);
   assert.match(run.stdout, /1 language lines added/);
   const db = new Database(databasePath, { readonly: true });
   t.after(() => db.close());
   assert.deepEqual(db.prepare("SELECT text FROM salutation_lines WHERE login = 'alice'").pluck().all(), ['Hi #name']);
+  assert.deepEqual(db.prepare('SELECT city FROM localisations').pluck().all(), ['Paris']);
+});
+
+test('the command refuses a database without cities, writing nothing', async (t) => {
+  const path = archive(t, SAMPLE_GREETINGS);
+  const databasePath = join(dirname(path), 'bot.sqlite');
+
+  const run = runCommand([path, mapping(path)], databasePath);
+
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /Import refused, nothing written: the cities table is empty/);
 });
 
 test('the command prints its usage when an argument is missing or a file is not found', async (t) => {

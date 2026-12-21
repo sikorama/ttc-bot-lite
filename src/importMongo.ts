@@ -36,8 +36,13 @@ db.pragma('journal_mode = WAL');
 const now = Date.now();
 migrate(db, features.flatMap((f) => f.migrations ?? []), new Date(now).toISOString());
 try {
-  const r = importMongo(db, archivePath, { channel, now });
+  const r = importMongo(db, archivePath, mappingPath, { channel, now });
   console.log(`Imported into ${databasePath}:`);
+  console.log(
+    `- ${r.localisationLogins} logins in userloc: ${r.localisationsImported} localisations imported, ` +
+      `${r.localisationsWithoutId} left out without a Twitch id, ${r.localisationDuplicates} older duplicates left out`,
+  );
+  console.log(`- ${r.viewersCreated} viewers created`);
   console.log(`- ${r.personalLinesImported} personal salutation lines imported for ${r.loginsWithPersonalLines} logins`);
   console.log(
     `- personal lines left out: ${r.personalLinesDisabled} disabled, ` +
