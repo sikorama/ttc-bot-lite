@@ -55,6 +55,14 @@ La commande écrit dans la base de `DATABASE_PATH` (même défaut que le bot), c
 
 Données des villes : [simplemaps.com](https://simplemaps.com/data/world-cities), *World Cities Database – Basic*, sous licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
+## Importer l'archive de l'ancien bot
+
+```sh
+npm run import-mongo -- <archive> <logins.csv>
+```
+
+La commande lit une archive `mongodump --archive` non compressée de l'ancien bot et importe, dans la base de `DATABASE_PATH`, les lignes de salutation personnelles actives destinées à la chaîne (`TWITCH_CHANNEL`) et les lignes de langue qui manquent au bot, puis affiche un bilan. Elle crée le schéma au besoin et refuse, sans rien écrire, une base qui a déjà des lignes personnelles. L'archive et le fichier de correspondance des logins contiennent des données personnelles : ils ne se versionnent pas.
+
 ## Docker
 
 Sur le serveur, le bot tourne en conteneur, redémarré automatiquement (`compose.yml`). Le `Makefile` regroupe les opérations ; `make` seul les liste.
