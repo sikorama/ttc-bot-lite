@@ -1,10 +1,10 @@
 /**
  * One-off command: draws the viewer maps and the country breakdown from the
  * bot database, opened read-only, and writes them as files. Posts nothing:
- * publishing stays an MCP tool of the bot (ADR 0001).
+ * publishing stays an MCP tool of the bot; ADR 0001 allows such read-only commands.
  * Usage: npm run render-images -- [--out <dir>] [--svg] [view ...]
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import Database from 'better-sqlite3';
@@ -27,6 +27,10 @@ if (unknown.length > 0) {
 }
 const views = positionals.length === 0 ? VIEW_NAMES : VIEW_NAMES.filter((v) => positionals.includes(v));
 
+if (!existsSync(databasePath)) {
+  console.error(`No database at ${databasePath}.`);
+  process.exit(1);
+}
 const db = new Database(databasePath, { readonly: true, fileMustExist: true });
 const rendered = renderLocalisationImages(db, loadNaturalEarthBasemap(), views);
 db.close();

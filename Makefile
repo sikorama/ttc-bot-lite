@@ -52,7 +52,7 @@ backup: ## Sauvegarde la base à chaud dans DATA_DIR/backups/
 	$(COMPOSE) exec bot node -e "new (require('better-sqlite3'))(process.env.DATABASE_PATH, { readonly: true }).backup('/data/backups/ttc-bot-' + new Date().toISOString().replace(/[:.]/g, '-') + '.sqlite').then(() => console.log('Sauvegarde faite'))"
 
 images: ## Génère les cartes des viewers dans DATA_DIR/images (VIEWS="world europe", SVG=1), bot en marche
-	$(COMPOSE) exec bot node src/renderImages.ts $(if $(SVG),--svg) $(VIEWS)
+	$(COMPOSE) exec bot node src/renderImages.ts $(if $(filter 1,$(SVG)),--svg) $(VIEWS)
 
 update: ## Récupère le code, reconstruit l'image et relance le bot
 	git pull --ff-only

@@ -49,7 +49,7 @@ function svgArg(svg: unknown): boolean {
 let loadedBasemap: Basemap | undefined;
 
 /**
- * Each view named, in the order given, drawn from the localisations of `db`:
+ * Each view named, in the order of `names`, drawn from the localisations of `db`:
  * its summary, its SVG and its PNG image.
  */
 export function renderLocalisationImages(db: Database.Database, basemap: Basemap, names: ViewName[]) {
@@ -61,7 +61,7 @@ export function renderLocalisationImages(db: Database.Database, basemap: Basemap
 }
 
 /** Each view asked for, with its summary and SVG, and its PNG image. */
-function renderImages(args: Record<string, unknown>, ctx: Context) {
+function renderRequestedViews(args: Record<string, unknown>, ctx: Context) {
   const basemap = loadedBasemap;
   if (basemap === undefined) throw new Error('The basemap is loaded when the localisationImages feature starts.');
   const rendered = renderLocalisationImages(ctx.db, basemap, viewsArg(args.views));
@@ -100,7 +100,7 @@ export const localisationImages: Feature = {
       },
       run(args, ctx) {
         const withSvg = svgArg(args.svg);
-        const { views, images } = renderImages(args, ctx);
+        const { views, images } = renderRequestedViews(args, ctx);
         return new ToolResultWithImages(
           { views: views.map(({ view, summary, svg }) => (withSvg ? { view, summary, svg } : { view, summary })) },
           images,
@@ -120,7 +120,7 @@ export const localisationImages: Feature = {
       },
       async run(args, ctx) {
         const caption = captionArg(args.caption);
-        const { images } = renderImages(args, ctx);
+        const { images } = renderRequestedViews(args, ctx);
         try {
           await ctx.discord.sendFiles(
             images.map(({ name, data }) => ({ name, data })),

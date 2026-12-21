@@ -1,10 +1,11 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import Database from 'better-sqlite3';
 import { importCities } from '../src/features/geocoding.ts';
 import { startTestCore } from './support/harness.ts';
 
@@ -66,4 +67,29 @@ test('an unknown view fails with the known views, and nothing is written', async
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /Unknown view: asia\. Known views: world, europe, north_america, south_america, countries/);
   assert.deepEqual(readdirSync(dir), ['ttc-bot.sqlite']);
+});
+
+test('a database in WAL mode is read, and a second run replaces the previous files', async (t) => {
+  const { dir, databasePath } = await databaseFile(t);
+  const db = new Database(databasePath);
+  db.pragma('journal_mode = WAL');
+  db.close();
+  const out = join(dir, 'images');
+  mkdirSync(out);
+  writeFileSync(join(out, 'world.png'), 'old');
+
+  const result = run(['world'], databasePath);
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(readFileSync(join(out, 'world.png')).subarray(0, 8), PNG_SIGNATURE);
+});
+
+test('a missing database fails with a clear message', async (t) => {
+  const { dir } = await databaseFile(t);
+  const missing = join(dir, 'none.sqlite');
+
+  const result = run([], missing);
+
+  assert.notEqual(result.status, 0);
+  assert.equal(result.stderr.trim(), `No database at ${missing}.`);
 });

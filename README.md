@@ -85,7 +85,7 @@ L'archive et le fichier de correspondance contiennent des données personnelles 
 npm run render-images -- [--out <dossier>] [--svg] [vue ...]
 ```
 
-La commande dessine les cartes des viewers et la répartition par pays à partir de la base, ouverte en lecture seule (le bot peut tourner), et écrit `<vue>.png` (et `<vue>.svg` avec `--svg`) dans le dossier choisi, par défaut `images/` à côté de la base, en remplaçant les fichiers précédents. Vues : `world`, `europe`, `north_america`, `south_america`, `countries` ; toutes sans argument. Elle ne poste rien : la publication sur Discord passe par l'outil MCP `publish_localisation_images`.
+La commande dessine les cartes des viewers et la répartition par pays à partir de la base, ouverte en lecture seule (le bot peut tourner), et écrit `<vue>.png` (et `<vue>.svg` avec `--svg`) dans le dossier choisi, par défaut `images/` à côté de la base, en remplaçant les fichiers précédents. Vues, écrites dans cet ordre quel que soit celui des arguments : `world`, `europe`, `north_america`, `south_america`, `countries` ; toutes sans argument. Elle ne poste rien : la publication sur Discord passe par l'outil MCP `publish_localisation_images`.
 
 Sur le serveur : `make images` (bot en marche) écrit dans `DATA_DIR/images` ; `make images VIEWS="world europe" SVG=1` pour choisir les vues et ajouter les SVG.
 
