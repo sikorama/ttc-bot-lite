@@ -17,3 +17,16 @@ export const equalEarth: Projection = (longitude, latitude) => {
   const y = theta * (A1 + A2 * t2 + t6 * (A3 + A4 * t2));
   return [x, y];
 };
+
+/** Lambert azimuthal equal-area, centred on (`longitude0`, `latitude0`). */
+export function lambertAzimuthal(longitude0: number, latitude0: number): Projection {
+  const sinPhi0 = Math.sin(latitude0 * RAD);
+  const cosPhi0 = Math.cos(latitude0 * RAD);
+  return (longitude, latitude) => {
+    const lambda = (longitude - longitude0) * RAD;
+    const sinPhi = Math.sin(latitude * RAD);
+    const cosPhi = Math.cos(latitude * RAD);
+    const k = Math.sqrt(2 / (1 + sinPhi0 * sinPhi + cosPhi0 * cosPhi * Math.cos(lambda)));
+    return [k * cosPhi * Math.sin(lambda), k * (cosPhi0 * sinPhi - sinPhi0 * cosPhi * Math.cos(lambda))];
+  };
+}

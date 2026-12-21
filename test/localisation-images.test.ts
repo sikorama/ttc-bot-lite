@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ToolError } from '../src/core/feature.ts';
 import { importCities } from '../src/features/geocoding.ts';
@@ -17,6 +20,7 @@ interface WorldSummary {
   viewers: number;
   countries: number;
   cells: Cell[];
+  cityNames: string[];
 }
 
 interface Preview {
@@ -82,7 +86,7 @@ test('views lists the views to produce, all of them when absent; an unknown view
 
   assert.deepEqual(
     (await preview(bot)).views.map((v) => v.view),
-    ['world'],
+    ['world', 'europe', 'north_america', 'south_america'],
   );
   await assert.rejects(preview(bot, { views: ['world', 'moon'] }), (e: Error) => {
     assert.ok(e instanceof ToolError);
@@ -109,10 +113,17 @@ test('the preview returns each view as a PNG 3200 px wide, and posts nothing', a
 
   assert.deepEqual(
     images.map((i) => [i.name, i.mimeType]),
-    [['world.png', 'image/png']],
+    [
+      ['world.png', 'image/png'],
+      ['europe.png', 'image/png'],
+      ['north_america.png', 'image/png'],
+      ['south_america.png', 'image/png'],
+    ],
   );
-  assert.deepEqual(images[0]!.data.subarray(0, 8), PNG_SIGNATURE);
-  assert.equal(pngWidth(images[0]!.data), 3200);
+  for (const image of images) {
+    assert.deepEqual(image.data.subarray(0, 8), PNG_SIGNATURE);
+    assert.equal(pngWidth(image.data), 3200);
+  }
   assert.deepEqual(bot.discord.sent, []);
 });
 
@@ -123,5 +134,112 @@ test('a map without any viewer is still produced', async () => {
 
   assert.deepEqual(views[0]!.summary.cells, []);
   assert.equal(views[0]!.summary.viewers, 0);
+  assert.equal(pngWidth(images[0]!.data), 3200);
+});
+
+test('a regional map groups by 0.5° cells and leaves out the localisations outside its bounds', async () => {
+  const bot = await botWithCities();
+  await from(bot, 'alice', 'Besançon, France'); // 47.24, 6.02
+  await from(bot, 'bob', 'Besançon, France');
+  await from(bot, 'carol', 'Pontarlier, France'); // 46.91, 6.35: the cell to the south at 0.5°
+  await from(bot, 'dave', 'Montréal, Canada');
+  await from(bot, 'erin', 'São Paulo, Brazil');
+
+  const { views } = await preview(bot, { views: ['europe', 'north_america', 'south_america'] });
+
+  assert.deepEqual(
+    views.map((v) => [v.view, v.summary.viewers, v.summary.cells]),
+    [
+      [
+        'europe',
+        3,
+        [
+          { latitude: 47.24, longitude: 6.02, viewers: 2 },
+          { latitude: 46.91, longitude: 6.35, viewers: 1 },
+        ],
+      ],
+      ['north_america', 1, [{ latitude: 45.51, longitude: -73.56, viewers: 1 }]],
+      ['south_america', 1, [{ latitude: -23.55, longitude: -46.63, viewers: 1 }]],
+    ],
+  );
+});
+
+/** A cities file holding only these cities, as [name, latitude, longitude]. */
+function citiesFile(cities: [string, number, number][]): string {
+  const path = join(mkdtempSync(join(tmpdir(), 'cities-')), 'cities.csv');
+  const rows = cities.map(([name, lat, lng]) => `"${name}","${name}","${lat}","${lng}","Europe","EU","EUR","1000"`);
+  writeFileSync(path, ['"city","city_ascii","lat","lng","country","iso2","iso3","population"', ...rows].join('\n'));
+  return path;
+}
+
+test('a regional map names the city with most viewers of each of its 8 most populated cells', async () => {
+  const bot = await startTestCore();
+  await bot.core.callTool('set_switch', { name: 'salutations', on: false });
+  importCities(
+    bot.db,
+    citiesFile([
+      ['Madrid', 40.42, -3.7],
+      ['Rome', 41.89, 12.48],
+      ['Berlin', 52.52, 13.4],
+      ['London', 51.51, -0.13],
+      ['Paris', 48.86, 2.35],
+      ['Saint-Denis', 48.94, 2.36], // the cell of Paris
+      ['Oslo', 59.91, 10.75],
+      ['Athens', 37.98, 23.73],
+      ['Warsaw', 52.23, 21.01],
+      ['Dublin', 53.35, -6.26],
+    ]),
+    bot.clock.now(),
+  );
+  const viewers: [string, number][] = [
+    ['Madrid', 9],
+    ['Rome', 8],
+    ['Berlin', 7],
+    ['London', 6],
+    ['Saint-Denis', 2],
+    ['Paris', 3],
+    ['Oslo', 4],
+    ['Athens', 3],
+    ['Warsaw', 2],
+    ['Dublin', 1],
+  ];
+  for (const [city, count] of viewers) {
+    for (let i = 0; i < count; i++) await from(bot, `${city}-${i}`, city);
+  }
+
+  const { views } = await preview(bot, { views: ['europe'] });
+
+  assert.deepEqual(views[0]!.summary.cityNames, [
+    'Madrid',
+    'Rome',
+    'Berlin',
+    'London',
+    'Paris',
+    'Oslo',
+    'Athens',
+    'Warsaw',
+  ]);
+});
+
+test('a city name that would overlap a name already placed is left out', async () => {
+  const bot = await botWithCities();
+  await from(bot, 'alice', 'Besançon, France');
+  await from(bot, 'bob', 'Besançon, France');
+  await from(bot, 'carol', 'Pontarlier, France'); // a cell of its own, but its name would cover Besançon's
+
+  const { views } = await preview(bot, { views: ['europe'] });
+
+  assert.equal(views[0]!.summary.cells.length, 2);
+  assert.deepEqual(views[0]!.summary.cityNames, ['Besançon']);
+});
+
+test('a region without any viewer is still produced', async () => {
+  const bot = await botWithCities();
+  await from(bot, 'alice', 'Montréal, Canada');
+
+  const { views, images } = await preview(bot, { views: ['europe'] });
+
+  assert.deepEqual(views[0]!.summary.cells, []);
+  assert.deepEqual(views[0]!.summary.cityNames, []);
   assert.equal(pngWidth(images[0]!.data), 3200);
 });

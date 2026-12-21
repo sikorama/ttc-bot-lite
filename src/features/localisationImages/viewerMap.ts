@@ -1,5 +1,5 @@
 import type { Basemap } from './basemap.ts';
-import type { Projection } from './projections.ts';
+import { lambertAzimuthal, type Projection } from './projections.ts';
 import { COLORS, HEADER_HEIGHT, IMAGE_WIDTH, MARGIN, fixed, header, plural, svgDocument, text } from './svg.ts';
 import type { CountedLocalisation, RenderedView } from './views.ts';
 
@@ -20,6 +20,19 @@ export interface MapView {
   cellDegrees: number;
   /** Basemap continents not drawn (Natural Earth names). */
   hiddenContinents?: string[];
+  /** How many of the most populated cells get the name of their city; none when absent. */
+  cityNames?: number;
+}
+
+/** A region: Lambert azimuthal equal-area centred on its bounds, 0.5° cells. */
+export function regionalMap(title: string, bounds: Bounds): MapView {
+  return {
+    title,
+    projection: lambertAzimuthal((bounds.west + bounds.east) / 2, (bounds.south + bounds.north) / 2),
+    bounds,
+    cellDegrees: 0.5,
+    cityNames: 8,
+  };
 }
 
 /** A circle of the map: the viewers of one cell, at their barycentre. */
@@ -38,6 +51,8 @@ export interface MapSummary {
   countries: number;
   /** Most viewers first, then north first, then west first. */
   cells: MapCell[];
+  /** City names written on the map, from the most populated cell down. */
+  cityNames: string[];
 }
 
 /** Radius of the largest circle of an image, in SVG units. */
@@ -51,6 +66,13 @@ interface Placed {
   latitude: number;
   longitude: number;
   iso2: string | null;
+  city: string | null;
+}
+
+/** A cell and the city that counts most viewers in it. */
+interface NamedCell {
+  cell: MapCell;
+  city: string | null;
 }
 
 function inBounds(l: Placed, b: Bounds): boolean {
@@ -61,8 +83,15 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
+/** The city most localisations name, the first in alphabetical order on a tie. */
+function mainCity(group: Placed[]): string | null {
+  const counts = new Map<string, number>();
+  for (const { city } of group) if (city !== null) counts.set(city, (counts.get(city) ?? 0) + 1);
+  return [...counts].sort(([a, m], [b, n]) => n - m || a.localeCompare(b))[0]?.[0] ?? null;
+}
+
 /** Groups the localisations into square cells, each at the barycentre of its localisations. */
-function cellsOf(placed: Placed[], cellDegrees: number): MapCell[] {
+function cellsOf(placed: Placed[], cellDegrees: number): NamedCell[] {
   const groups = new Map<string, Placed[]>();
   for (const l of placed) {
     const key = `${Math.floor(l.latitude / cellDegrees)},${Math.floor(l.longitude / cellDegrees)}`;
@@ -73,11 +102,14 @@ function cellsOf(placed: Placed[], cellDegrees: number): MapCell[] {
   const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
   return [...groups.values()]
     .map((g) => ({
-      latitude: round2(mean(g.map((l) => l.latitude))),
-      longitude: round2(mean(g.map((l) => l.longitude))),
-      viewers: g.length,
+      cell: {
+        latitude: round2(mean(g.map((l) => l.latitude))),
+        longitude: round2(mean(g.map((l) => l.longitude))),
+        viewers: g.length,
+      },
+      city: mainCity(g),
     }))
-    .sort((a, b) => b.viewers - a.viewers || b.latitude - a.latitude || a.longitude - b.longitude);
+    .sort(({ cell: a }, { cell: b }) => b.viewers - a.viewers || b.latitude - a.latitude || a.longitude - b.longitude);
 }
 
 /** Plane frame of the bounds once projected, and the scale that fits it to the image width. */
@@ -163,6 +195,49 @@ function sizeKey(max: number, radius: (viewers: number) => number, mapBottom: nu
   return out;
 }
 
+interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+const CITY_FONT_SIZE = 15;
+/** Width of a character of the city names, a little over the DejaVu Sans Bold average. */
+const CITY_CHAR_WIDTH = CITY_FONT_SIZE * 0.68;
+
+function overlaps(a: Box, b: Box): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+/**
+ * The names of the cities of the first `count` cells, beside their circle (on
+ * the left when the right edge is too close); a name that would overlap a name
+ * already placed is left out.
+ */
+function cityLabels(
+  named: NamedCell[],
+  count: number,
+  place: (cell: MapCell) => { x: number; y: number; r: number },
+): { names: string[]; svg: string[] } {
+  const boxes: Box[] = [];
+  const names: string[] = [];
+  const svg: string[] = [];
+  for (const { cell, city } of named.slice(0, count)) {
+    if (city === null) continue;
+    const { x, y, r } = place(cell);
+    const width = city.length * CITY_CHAR_WIDTH;
+    const onLeft = x + r + 4 + width > IMAGE_WIDTH - MARGIN;
+    const left = onLeft ? x - r - 4 - width : x + r + 4;
+    const box = { left, right: left + width, top: y - CITY_FONT_SIZE / 2 - 2, bottom: y + CITY_FONT_SIZE / 2 + 2 };
+    if (boxes.some((b) => overlaps(b, box))) continue;
+    boxes.push(box);
+    names.push(city);
+    svg.push(text(left, y + CITY_FONT_SIZE * 0.35, city, { size: CITY_FONT_SIZE, bold: true }));
+  }
+  return { names, svg };
+}
+
 /**
  * The viewer map of `view`: one circle per cell, its area proportional to its
  * viewers, the largest circle of the image having the maximum radius.
@@ -176,7 +251,8 @@ export function renderViewerMap(
     (l): l is CountedLocalisation & Placed => l.latitude !== null && l.longitude !== null,
   );
   const inView = placed.filter((l) => inBounds(l, view.bounds));
-  const cells = cellsOf(inView, view.cellDegrees);
+  const named = cellsOf(inView, view.cellDegrees);
+  const cells = named.map(({ cell }) => cell);
   const countries = new Set(inView.map((l) => l.iso2).filter((c) => c !== null)).size;
   const subtitle =
     `${plural(inView.length, 'viewer')} placed on the map, in ${plural(countries, 'country', 'countries')}` +
@@ -186,6 +262,10 @@ export function renderViewerMap(
   const mapBottom = HEADER_HEIGHT + mapHeight;
   const max = cells[0]?.viewers ?? 0;
   const radius = (viewers: number) => Math.max(MIN_RADIUS, MAX_RADIUS * Math.sqrt(viewers / max));
+  const labels = cityLabels(named, view.cityNames ?? 0, (cell) => {
+    const [x, y] = toPixels(cell.longitude, cell.latitude);
+    return { x, y, r: radius(cell.viewers) };
+  });
 
   const body = [
     `<clipPath id="map"><rect x="0" y="${HEADER_HEIGHT}" width="${IMAGE_WIDTH}" height="${fixed(mapHeight)}"/></clipPath>`,
@@ -198,13 +278,16 @@ export function renderViewerMap(
       return circle(x, y, radius(c.viewers));
     }),
     '</g>',
+    `<g stroke="${COLORS.background}" stroke-width="3" stroke-linejoin="round" paint-order="stroke">`,
+    ...labels.svg,
+    '</g>',
     ...sizeKey(max, radius, mapBottom),
     ...header(view.title, subtitle),
     text(MARGIN, mapBottom + 28, 'Basemap: Natural Earth', { size: 14, color: COLORS.mutedText }),
   ];
 
   return {
-    summary: { title: view.title, subtitle, viewers: inView.length, countries, cells },
+    summary: { title: view.title, subtitle, viewers: inView.length, countries, cells, cityNames: labels.names },
     svg: svgDocument(IMAGE_WIDTH, mapBottom + FOOTER_HEIGHT, body),
   };
 }

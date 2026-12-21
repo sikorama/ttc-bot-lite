@@ -1,6 +1,6 @@
 import type { Basemap } from './basemap.ts';
 import { equalEarth } from './projections.ts';
-import { renderViewerMap } from './viewerMap.ts';
+import { regionalMap, renderViewerMap } from './viewerMap.ts';
 
 /** A localisation counted on the images: those of ignored bots are left out beforehand. */
 export interface CountedLocalisation {
@@ -33,6 +33,24 @@ const VIEWS = {
         cellDegrees: 2,
         hiddenContinents: ['Antarctica'],
       },
+      localisations,
+      basemap,
+    ),
+  europe: (localisations, basemap) =>
+    renderViewerMap(
+      regionalMap('Where the viewers are in Europe', { west: -25, east: 45, south: 34, north: 71 }),
+      localisations,
+      basemap,
+    ),
+  north_america: (localisations, basemap) =>
+    renderViewerMap(
+      regionalMap('Where the viewers are in North America', { west: -170, east: -52, south: 7, north: 72 }),
+      localisations,
+      basemap,
+    ),
+  south_america: (localisations, basemap) =>
+    renderViewerMap(
+      regionalMap('Where the viewers are in South America', { west: -82, east: -34, south: -56, north: 13 }),
       localisations,
       basemap,
     ),
