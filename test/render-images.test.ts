@@ -1,0 +1,69 @@
+import { test, type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { importCities } from '../src/features/geocoding.ts';
+import { startTestCore } from './support/harness.ts';
+
+const SAMPLE = fileURLToPath(new URL('./fixtures/worldcities-sample.csv', import.meta.url));
+const COMMAND = fileURLToPath(new URL('../src/renderImages.ts', import.meta.url));
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const ALL_VIEWS = ['world', 'europe', 'north_america', 'south_america', 'countries'];
+
+/** A database file in a temporary directory, with two viewers placed with !from. */
+async function databaseFile(t: TestContext): Promise<{ dir: string; databasePath: string }> {
+  const dir = mkdtempSync(join(tmpdir(), 'ttc-bot-images-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const bot = await startTestCore();
+  importCities(bot.db, SAMPLE, bot.clock.now());
+  await bot.core.callTool('set_switch', { name: 'salutations', on: false });
+  await bot.message({ id: '1001', login: 'alice' }, '!from Paris, France');
+  await bot.message({ id: '1002', login: 'bob' }, '!from Dijon, France');
+  const databasePath = join(dir, 'ttc-bot.sqlite');
+  await bot.db.backup(databasePath);
+  return { dir, databasePath };
+}
+
+function run(args: string[], databasePath: string) {
+  const env = { ...process.env, DATABASE_PATH: databasePath };
+  return spawnSync(process.execPath, [COMMAND, ...args], { env, encoding: 'utf8' });
+}
+
+test('without arguments, every view is written as a PNG in images/ next to the database', async (t) => {
+  const { dir, databasePath } = await databaseFile(t);
+
+  const result = run([], databasePath);
+
+  assert.equal(result.status, 0, result.stderr);
+  const imagesDir = join(dir, 'images');
+  assert.deepEqual(readdirSync(imagesDir).sort(), ALL_VIEWS.map((v) => `${v}.png`).sort());
+  for (const view of ALL_VIEWS) {
+    const png = readFileSync(join(imagesDir, `${view}.png`));
+    assert.deepEqual(png.subarray(0, 8), PNG_SIGNATURE, view);
+    assert.match(result.stdout, new RegExp(`${view}\\.png`));
+  }
+});
+
+test('--out, --svg and named views write only those views, PNG and SVG, in the given folder', async (t) => {
+  const { dir, databasePath } = await databaseFile(t);
+  const out = join(dir, 'elsewhere');
+
+  const result = run(['--out', out, '--svg', 'countries', 'europe'], databasePath);
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(readdirSync(out).sort(), ['countries.png', 'countries.svg', 'europe.png', 'europe.svg']);
+  assert.match(readFileSync(join(out, 'europe.svg'), 'utf8'), /^<svg /);
+});
+
+test('an unknown view fails with the known views, and nothing is written', async (t) => {
+  const { dir, databasePath } = await databaseFile(t);
+
+  const result = run(['world', 'asia'], databasePath);
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Unknown view: asia\. Known views: world, europe, north_america, south_america, countries/);
+  assert.deepEqual(readdirSync(dir), ['ttc-bot.sqlite']);
+});

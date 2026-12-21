@@ -10,6 +10,7 @@
     "start": "node --env-file-if-exists=.env src/main.ts",
     "import-cities": "node --env-file-if-exists=.env src/importCities.ts",
     "import-mongo": "node --env-file-if-exists=.env src/importMongo.ts",
+    "render-images": "node --env-file-if-exists=.env src/renderImages.ts",
     "test": "node --test \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit"
   },

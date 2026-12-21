@@ -48,17 +48,28 @@ function svgArg(svg: unknown): boolean {
 /** Read when the feature starts, so that a missing or broken asset shows at startup. */
 let loadedBasemap: Basemap | undefined;
 
+/**
+ * Each view named, in the order given, drawn from the localisations of `db`:
+ * its summary, its SVG and its PNG image.
+ */
+export function renderLocalisationImages(db: Database.Database, basemap: Basemap, names: ViewName[]) {
+  const localisations = countedLocalisations(db);
+  return names.map((view) => {
+    const { summary, svg } = renderView(view, localisations, basemap);
+    return { view, summary, svg, png: svgToPng(svg) };
+  });
+}
+
 /** Each view asked for, with its summary and SVG, and its PNG image. */
 function renderImages(args: Record<string, unknown>, ctx: Context) {
   const basemap = loadedBasemap;
   if (basemap === undefined) throw new Error('The basemap is loaded when the localisationImages feature starts.');
-  const names = viewsArg(args.views);
-  const localisations = countedLocalisations(ctx.db);
-  const views = names.map((view) => ({ view, ...renderView(view, localisations, basemap) }));
-  const images: ToolImage[] = views.map(({ view, svg }) => ({
+  const rendered = renderLocalisationImages(ctx.db, basemap, viewsArg(args.views));
+  const views = rendered.map(({ view, summary, svg }) => ({ view, summary, svg }));
+  const images: ToolImage[] = rendered.map(({ view, png }) => ({
     name: `${view}.png`,
     mimeType: 'image/png',
-    data: svgToPng(svg),
+    data: png,
   }));
   return { views, images };
 }

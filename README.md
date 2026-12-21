@@ -79,6 +79,16 @@ Elle crée le schéma au besoin, refuse sans rien écrire une base qui a déjà 
 
 L'archive et le fichier de correspondance contiennent des données personnelles : ils ne se versionnent jamais.
 
+## Générer les cartes des viewers sans le MCP
+
+```sh
+npm run render-images -- [--out <dossier>] [--svg] [vue ...]
+```
+
+La commande dessine les cartes des viewers et la répartition par pays à partir de la base, ouverte en lecture seule (le bot peut tourner), et écrit `<vue>.png` (et `<vue>.svg` avec `--svg`) dans le dossier choisi, par défaut `images/` à côté de la base, en remplaçant les fichiers précédents. Vues : `world`, `europe`, `north_america`, `south_america`, `countries` ; toutes sans argument. Elle ne poste rien : la publication sur Discord passe par l'outil MCP `publish_localisation_images`.
+
+Sur le serveur : `make images` (bot en marche) écrit dans `DATA_DIR/images` ; `make images VIEWS="world europe" SVG=1` pour choisir les vues et ajouter les SVG.
+
 ## Docker
 
 Sur le serveur, le bot tourne en conteneur, redémarré automatiquement (`compose.yml`). Le `Makefile` regroupe les opérations ; `make` seul les liste.
