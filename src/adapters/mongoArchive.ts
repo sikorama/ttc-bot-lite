@@ -132,9 +132,10 @@ function decode(bytes: Buffer): BsonDocument {
 
 /**
  * The documents of the collections named in `wanted` (whatever their
- * database), by collection name. Documents of other collections are skipped
- * without being decoded. Throws an ArchiveError for a compressed or invalid
- * archive.
+ * database) that the archive holds, by collection name. Documents of other
+ * collections are skipped without being decoded. Throws an ArchiveError for
+ * a compressed or invalid archive, or one that lacks the end of a collection
+ * its metadata announce.
  */
 export function readArchive(path: string, wanted: readonly string[]): Map<string, BsonDocument[]> {
   const bytes = readFileSync(path);
@@ -145,18 +146,26 @@ export function readArchive(path: string, wanted: readonly string[]): Map<string
   if (bytes.length < 4 || reader.uint32() !== MAGIC) throw new ArchiveError('not a mongodump archive');
   const prelude = reader.nextDocument();
   if (!prelude) throw new ArchiveError('invalid mongodump archive: no prelude');
-  while (reader.nextDocument()) {
-    // collection metadata: not needed
+  const unfinished = new Set<string>();
+  for (let metadata = reader.nextDocument(); metadata; metadata = reader.nextDocument()) {
+    const { collection } = decode(metadata);
+    if (typeof collection === 'string') unfinished.add(collection);
   }
-  const found = new Map<string, BsonDocument[]>(wanted.map((name) => [name, []]));
+  const found = new Map<string, BsonDocument[]>(
+    wanted.filter((name) => unfinished.has(name)).map((name) => [name, []]),
+  );
   while (!reader.done) {
     const header = reader.nextDocument();
     if (!header) continue;
     const { collection, EOF } = decode(header);
+    if (typeof collection === 'string' && EOF === true) unfinished.delete(collection);
     const docs = typeof collection === 'string' && EOF !== true ? found.get(collection) : undefined;
     for (let doc = reader.nextDocument(); doc; doc = reader.nextDocument()) {
       docs?.push(decode(doc));
     }
+  }
+  if (unfinished.size > 0) {
+    throw new ArchiveError(`truncated mongodump archive: ${[...unfinished].join(', ')} incomplete`);
   }
   return found;
 }

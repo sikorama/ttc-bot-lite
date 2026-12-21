@@ -51,20 +51,27 @@ export function setLocalisation(db: Database.Database, viewerId: string, rawText
     .run({ viewerId, rawText, ...place, declaredAt });
 }
 
+/** The place recorded from the text typed: trimmed; undefined when too short to be a place. */
+export function typedPlace(text: string): string | undefined {
+  const place = text.trim();
+  return place.length < 2 ? undefined : place;
+}
+
 /**
  * !from <place>, or !from @login <place> for a mod. Silent in every case:
  * a refused or unusable command records nothing.
  */
 function onFrom(event: ChatMessage, rest: string, ctx: Context): void {
   let viewerId: string | undefined = event.viewer.id;
-  let place = rest;
+  let text = rest;
   const target = /^@(\S+)\s*(.*)$/s.exec(rest);
   if (target) {
     if (!isMod(ctx.db, event.viewer.id)) return;
     viewerId = viewerByLogin(ctx.db, target[1]!)?.id;
-    place = target[2]!.trim();
+    text = target[2]!;
   }
-  if (!viewerId || place.length < 2) return;
+  const place = typedPlace(text);
+  if (!viewerId || !place) return;
   setLocalisation(ctx.db, viewerId, place, ctx.nowIso());
 }
 

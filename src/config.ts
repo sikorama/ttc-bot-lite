@@ -33,8 +33,10 @@ const MIN_MCP_TOKEN_LENGTH = 32;
 
 export const DEFAULT_DATABASE_PATH = 'data/ttc-bot.sqlite';
 
-/** Login of the channel served when TWITCH_CHANNEL is not set. */
-export const DEFAULT_CHANNEL = 'thetangerineclub';
+/** Login of the channel served, lower case: TWITCH_CHANNEL, thetangerineclub when not set. */
+export function channelOf(env: Record<string, string | undefined>): string {
+  return (env.TWITCH_CHANNEL?.trim() || 'thetangerineclub').toLowerCase();
+}
 
 /** Reads the configuration; throws a ConfigError naming what is missing or wrong. */
 export function loadConfig(env: Record<string, string | undefined>): Config {
@@ -62,7 +64,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     ircToken: get('CHANNEL_PASSWORD').replace(/^oauth:/, ''),
     clientId: get('CLIENT_ID'),
     clientSecret: get('CLIENT_SECRET'),
-    channel: (value('TWITCH_CHANNEL') ?? DEFAULT_CHANNEL).toLowerCase(),
+    channel: channelOf(env),
     discordWebhookUrl: get('DISCORD_WEBHOOK_URL'),
     mcpToken,
     mcpPort,

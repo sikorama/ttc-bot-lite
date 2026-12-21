@@ -1,19 +1,19 @@
 /**
  * One-off command: imports the mongodump archive of the old bot into a new
- * bot database (see importMongo). The logins file maps the logins of the
+ * bot database (see importMongo). The mapping file maps the logins of the
  * archive to Twitch ids.
- * Usage: npm run import-mongo -- <archive> <logins.csv>
+ * Usage: npm run import-mongo -- <archive> <correspondance.csv>
  */
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
-import { DEFAULT_CHANNEL, DEFAULT_DATABASE_PATH } from './config.ts';
+import { channelOf, DEFAULT_DATABASE_PATH } from './config.ts';
 import { migrate } from './core/migrations.ts';
 import { features } from './features/index.ts';
 import { ArchiveError } from './adapters/mongoArchive.ts';
 import { ImportRefused, importMongo } from './features/mongoImport.ts';
 
-const USAGE = 'Usage: npm run import-mongo -- <archive> <logins.csv>';
+const USAGE = 'Usage: npm run import-mongo -- <archive> <correspondance.csv>';
 
 const [archivePath, mappingPath] = process.argv.slice(2);
 if (!archivePath || !mappingPath) {
@@ -28,7 +28,7 @@ for (const path of [archivePath, mappingPath]) {
 }
 
 const databasePath = process.env.DATABASE_PATH?.trim() || DEFAULT_DATABASE_PATH;
-const channel = (process.env.TWITCH_CHANNEL?.trim() || DEFAULT_CHANNEL).toLowerCase();
+const channel = channelOf(process.env);
 mkdirSync(dirname(databasePath), { recursive: true });
 const db = new Database(databasePath);
 db.pragma('journal_mode = WAL');
@@ -40,7 +40,8 @@ try {
   console.log(`Imported into ${databasePath}:`);
   console.log(
     `- ${r.localisationLogins} logins in userloc: ${r.localisationsImported} localisations imported, ` +
-      `${r.localisationsWithoutId} left out without a Twitch id, ${r.localisationDuplicates} older duplicates left out`,
+      `${r.localisationsWithoutId} left out without a Twitch id, ${r.localisationsTooShort} too short, ` +
+      `${r.localisationDuplicates} older duplicates left out`,
   );
   console.log(`- ${r.viewersCreated} viewers created`);
   console.log(`- ${r.personalLinesImported} personal salutation lines imported for ${r.loginsWithPersonalLines} logins`);

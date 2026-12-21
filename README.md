@@ -58,7 +58,7 @@ Données des villes : [simplemaps.com](https://simplemaps.com/data/world-cities)
 ## Importer l'archive de l'ancien bot
 
 ```sh
-npm run import-mongo -- <archive> <logins.csv>
+npm run import-mongo -- <archive> <correspondance.csv>
 ```
 
 La commande lit une archive `mongodump --archive` non compressée de l'ancien bot et importe, dans la base de `DATABASE_PATH`, tout ou rien :
@@ -72,7 +72,7 @@ Elle crée le schéma au besoin, refuse sans rien écrire une base qui a déjà 
 
 **Procédure.** La base se construit hors du serveur, puis remplace celle du serveur :
 
-1. Sur la machine du propriétaire, avec une base neuve (`DATABASE_PATH` vers un fichier qui n'existe pas) : `npm run import-cities -- cities/worldcities.csv`, puis `npm run import-mongo -- <archive> <logins.csv>` ; contrôler le bilan.
+1. Sur la machine du propriétaire, avec une base neuve (`DATABASE_PATH` vers un fichier qui n'existe pas) : `npm run import-cities -- cities/worldcities.csv`, puis `npm run import-mongo -- <archive> <correspondance.csv>` ; contrôler le bilan.
 2. Sur le serveur : `make backup`, puis `make down`.
 3. Copier la base construite à la place de `DATA_DIR/ttc-bot.sqlite` (et supprimer les fichiers `-wal` et `-shm` de l'ancienne base s'il en reste).
 4. `make up`.
