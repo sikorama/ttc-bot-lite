@@ -1,3 +1,4 @@
+import type Database from 'better-sqlite3';
 import type { ChatMessage } from '../core/events.ts';
 import { ToolError, type Context, type Feature } from '../core/feature.ts';
 import { parseCommand } from './commands.ts';
@@ -32,19 +33,22 @@ function describe(l: Localisation): string {
   return l.country ?? l.rawText;
 }
 
-/** Records (or replaces) a viewer's localisation from the text they typed. */
-export function setLocalisation(ctx: Context, viewerId: string, rawText: string): void {
-  const place = geocode(ctx.db, rawText);
-  ctx.db
+/**
+ * Records (or replaces) a viewer's localisation from the text they typed,
+ * declared at `declaredAt` (ISO date).
+ */
+export function setLocalisation(db: Database.Database, viewerId: string, rawText: string, declaredAt: string): void {
+  const place = geocode(db, rawText);
+  db
     .prepare(
       `INSERT INTO localisations (viewer_id, raw_text, city, country, iso2, latitude, longitude, declared_at)
-       VALUES (@viewerId, @rawText, @city, @country, @iso2, @latitude, @longitude, @now)
+       VALUES (@viewerId, @rawText, @city, @country, @iso2, @latitude, @longitude, @declaredAt)
        ON CONFLICT (viewer_id) DO UPDATE SET
          raw_text = excluded.raw_text, city = excluded.city, country = excluded.country,
          iso2 = excluded.iso2, latitude = excluded.latitude, longitude = excluded.longitude,
          declared_at = excluded.declared_at`,
     )
-    .run({ viewerId, rawText, ...place, now: ctx.nowIso() });
+    .run({ viewerId, rawText, ...place, declaredAt });
 }
 
 /**
@@ -61,7 +65,7 @@ function onFrom(event: ChatMessage, rest: string, ctx: Context): void {
     place = target[2]!.trim();
   }
   if (!viewerId || place.length < 2) return;
-  setLocalisation(ctx, viewerId, place);
+  setLocalisation(ctx.db, viewerId, place, ctx.nowIso());
 }
 
 /** Erases a viewer's localisation; true when there was one. */
@@ -173,7 +177,7 @@ export const localisations: Feature = {
         if (typeof args.place !== 'string' || args.place.trim() === '') {
           throw new ToolError('place must be a non-empty string.');
         }
-        setLocalisation(ctx, viewerId, args.place.trim());
+        setLocalisation(ctx.db, viewerId, args.place.trim(), ctx.nowIso());
         return ctx.db
           .prepare(
             `SELECT viewer_id, raw_text, city, country, iso2, latitude, longitude
