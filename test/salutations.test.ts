@@ -93,12 +93,22 @@ test('#atname, #icon and #follow are replaced at send time, one random pick each
   assert.equal(follow2, follow1);
 });
 
-test('#name gives the display name without @, #atname the mention, as in the old bot', async () => {
+test('#name gives the display name without @, #atname the mention', async () => {
   const bot = await liveBot('Hello #Name / #ATNAME / #atnameis here / #nickname');
 
   await bot.message(alice, 'hi');
 
   assert.deepEqual(texts(bot), ['Hello Alice / @Alice / @Aliceis here / #nickname']);
+});
+
+test('the default language lines give the name without @', async () => {
+  const bot = await startTestCore();
+  await bot.observe(true);
+
+  await bot.message(alice, 'hi');
+
+  assert.match(texts(bot)[0], /Alice/);
+  assert.doesNotMatch(texts(bot)[0], /@/);
 });
 
 test("#twitch in a salutation line gives the link to the viewer's channel", async () => {

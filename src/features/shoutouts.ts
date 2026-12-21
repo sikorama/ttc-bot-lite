@@ -20,7 +20,7 @@ async function shoutout(ctx: Context, login: string, displayName: string): Promi
 
 /**
  * !so @streamer (or !so streamer), from a mod. #name is the streamer's display
- * name when the bot has seen them, else the login as typed (#atname: the same, as a mention).
+ * name when the bot has seen them, else the login as typed.
  */
 async function onMessage(event: ChatMessage, ctx: Context): Promise<void> {
   const command = parseCommand(event.text);

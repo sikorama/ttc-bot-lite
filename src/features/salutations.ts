@@ -132,8 +132,7 @@ export function renderLine(
   const icon = pickRandom(EMOTICONS, random) ?? '';
   const follow = pickRandom(FOLLOW_PHRASES, random) ?? '';
   return out
-    .replace(/#atname/gi, () => `@${displayName}`)
-    .replace(/#name/gi, () => displayName)
+    .replace(/#(at)?name/gi, (_, at) => (at ? `@${displayName}` : displayName))
     .replace(/#icon/gi, () => icon)
     .replace(/#follow/gi, () => follow)
     .trim();
