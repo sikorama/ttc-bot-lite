@@ -39,23 +39,23 @@ test("a viewer who is not a mod cannot trigger a shoutout; the broadcaster can",
 
 test("the shoutout takes the streamer's personal line, #twitch giving their channel link", async () => {
   const b = await bot();
-  await b.core.callTool('add_salutation_line', { login: 'dave_streams', text: 'Go see #name at #twitch now!' });
+  await b.core.callTool('add_salutation_line', { login: 'dave_streams', text: 'Go see #atname at #twitch now!' });
 
   await b.message(mod, '!so @Dave_Streams');
 
   assert.deepEqual(texts(b), ['Go see @Dave_Streams at https://twitch.tv/dave_streams  now!']);
 });
 
-test('#name in a !so shoutout is the display name of a known streamer, else the login as typed', async () => {
+test('#name in a !so shoutout is the display name of a known streamer without @, else the login as typed; #atname is the mention', async () => {
   const b = await bot();
   await b.message({ id: '3001', login: 'dave_streams', displayName: 'Dave_Streams' }, 'hi');
-  await b.core.callTool('add_salutation_line', { login: 'dave_streams', text: 'Go see #name' });
-  await b.core.callTool('add_salutation_line', { login: 'erin', text: 'Go see #name' });
+  await b.core.callTool('add_salutation_line', { login: 'dave_streams', text: 'Go see #name (#atname)' });
+  await b.core.callTool('add_salutation_line', { login: 'erin', text: 'Go see #name (#atname)' });
 
   await b.message(mod, '!so @DAVE_STREAMS');
   await b.message(mod, '!so Erin');
 
-  assert.deepEqual(texts(b), ['Go see @Dave_Streams', 'Go see @Erin']);
+  assert.deepEqual(texts(b), ['Go see Dave_Streams (@Dave_Streams)', 'Go see Erin (@Erin)']);
 });
 
 test('the !so shoutout switch turns !so off', async () => {
@@ -71,7 +71,7 @@ const dave = { id: '777', login: 'dave_streams', displayName: 'Dave_Streams' };
 
 test('a raid is recorded with raider, viewer count and date, and gives a shoutout of the raider', async () => {
   const b = await bot();
-  await b.core.callTool('add_salutation_line', { login: 'dave_streams', text: 'Thanks #name, see #twitch' });
+  await b.core.callTool('add_salutation_line', { login: 'dave_streams', text: 'Thanks #atname, see #twitch' });
 
   await b.core.handle({ type: 'raid', raider: dave, viewerCount: 42 });
 

@@ -111,8 +111,9 @@ export const FOLLOW_PHRASES = [
 ];
 
 /**
- * Replaces the variables of a salutation line, at send time: #name gives the
- * mention of `displayName`, #icon one random emoticon and #follow one random
+ * Replaces the variables of a salutation line, at send time: #atname gives the
+ * mention of `displayName` (@Name), #name the name without @ (as in the old
+ * bot), #icon one random emoticon and #follow one random
  * follow phrase (the same pick for every occurrence in the line); #twitch,
  * the link to the channel, is passed in `extra` (see channelLink). `extra`
  * maps further variables, written without '#' (e.g. { twitch: url }), to
@@ -131,7 +132,8 @@ export function renderLine(
   const icon = pickRandom(EMOTICONS, random) ?? '';
   const follow = pickRandom(FOLLOW_PHRASES, random) ?? '';
   return out
-    .replace(/#name/gi, () => `@${displayName}`)
+    .replace(/#atname/gi, () => `@${displayName}`)
+    .replace(/#name/gi, () => displayName)
     .replace(/#icon/gi, () => icon)
     .replace(/#follow/gi, () => follow)
     .trim();
@@ -304,7 +306,7 @@ export const salutations: Feature = {
     add_salutation_line: {
       description:
         'Adds a salutation line, personal (login) or of a language (language). Variables replaced at send ' +
-        'time: #name (mention of the viewer), #icon (random emoticon), #follow (random follow phrase), #twitch (link to the channel of the viewer, or of the streamer in a shoutout).',
+        'time: #name (display name of the viewer, without @), #atname (mention of the viewer, @Name), #icon (random emoticon), #follow (random follow phrase), #twitch (link to the channel of the viewer, or of the streamer in a shoutout).',
       inputSchema: {
         type: 'object',
         properties: { ...ownerProperties, text: { type: 'string' } },

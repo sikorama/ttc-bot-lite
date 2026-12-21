@@ -10,7 +10,7 @@ const HOUR = 60 * 60_000;
 const alice = { id: '1001', login: 'alice', displayName: 'Alice' };
 
 /** A bot during a stream, whose only English line is `line`. */
-async function liveBot(line = 'Hello #name') {
+async function liveBot(line = 'Hello #atname') {
   const bot = await startTestCore();
   await bot.observe(true);
   await onlyLines(bot, { language: 'en' }, [line]);
@@ -50,7 +50,7 @@ test('a viewer is greeted again once 8 hours have passed since the salutation', 
 
 test('the line is personal if the viewer has one, else of the language of their country, else English', async () => {
   const bot = await liveBot();
-  await onlyLines(bot, { language: 'fr' }, ['Salut #name']);
+  await onlyLines(bot, { language: 'fr' }, ['Salut #atname']);
   await onlyLines(bot, { login: 'Bob' }, ['Bob is in the house']);
   const bob = { id: '1002', login: 'bob', displayName: 'Bob' };
   const claire = { id: '1003', login: 'claire', displayName: 'Claire' };
@@ -78,8 +78,8 @@ const FOLLOWS = [
   'what are you waiting for? follow',
 ];
 
-test('#name, #icon and #follow are replaced at send time, one random pick each per line', async () => {
-  const bot = await liveBot('Hi #NAME [#icon|#icon] [#follow|#Follow]');
+test('#atname, #icon and #follow are replaced at send time, one random pick each per line', async () => {
+  const bot = await liveBot('Hi #ATNAME [#icon|#icon] [#follow|#Follow]');
 
   await bot.message(alice, 'hi');
 
@@ -93,8 +93,16 @@ test('#name, #icon and #follow are replaced at send time, one random pick each p
   assert.equal(follow2, follow1);
 });
 
+test('#name gives the display name without @, #atname the mention, as in the old bot', async () => {
+  const bot = await liveBot('Hello #Name / #ATNAME / #atnameis here / #nickname');
+
+  await bot.message(alice, 'hi');
+
+  assert.deepEqual(texts(bot), ['Hello Alice / @Alice / @Aliceis here / #nickname']);
+});
+
 test("#twitch in a salutation line gives the link to the viewer's channel", async () => {
-  const bot = await liveBot('Hi #name, see #twitch');
+  const bot = await liveBot('Hi #atname, see #twitch');
   await onlyLines(bot, { login: 'bob' }, ['Bob, your channel: #twitch!']);
 
   await bot.message({ id: '1001', login: 'Alice', displayName: 'Alice' }, 'hi');

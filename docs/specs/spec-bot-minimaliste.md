@@ -43,7 +43,7 @@ Un bot Twitch minimaliste, pour la seule chaîne The Tangerine Club, en un seul 
 20. En tant que viewer avec une ligne de salutation personnelle, je veux être salué avec une de mes lignes, pour un accueil qui me ressemble.
 21. En tant que viewer sans ligne personnelle, je veux être salué par une ligne de la langue du pays de ma localisation, pour être accueilli dans ma langue.
 22. En tant que viewer sans localisation ou d'un pays sans ligne de langue, je veux être salué par une ligne anglaise.
-23. En tant que propriétaire, je veux que les lignes de salutation acceptent les variables `#name` (mention du viewer), `#icon` (émoticône au hasard), `#follow` (invitation au follow au hasard) et `#twitch` (lien de la chaîne du viewer), pour varier les messages.
+23. En tant que propriétaire, je veux que les lignes de salutation acceptent les variables `#name` (nom affiché du viewer, sans `@`), `#atname` (mention du viewer, `@Nom`), `#icon` (émoticône au hasard), `#follow` (invitation au follow au hasard) et `#twitch` (lien de la chaîne du viewer), pour varier les messages.
 24. En tant que viewer, je veux que les salutations soient envoyées par une file qui les espace d'au moins 10 secondes, pour que plusieurs arrivées simultanées n'inondent pas le chat.
 25. En tant que propriétaire, je veux pouvoir couper toutes les salutations par un interrupteur, pour un stream où je n'en veux pas.
 26. En tant que propriétaire, je veux un interrupteur distinct pour les salutations hors stream, pour décider si le bot salue quand la chaîne n'est pas en direct.
@@ -55,7 +55,7 @@ Un bot Twitch minimaliste, pour la seule chaîne The Tangerine Club, en un seul 
 29. En tant que mod, je veux écrire `!so @streamer` (ou `!so streamer`, sans `@`) pour que le bot recommande la chaîne de ce streamer dans le chat.
 30. En tant que viewer, je ne veux pas pouvoir déclencher de shoutout, pour que `!so` reste réservé aux mods.
 31. En tant que streamer qui raide la chaîne, je veux recevoir automatiquement un shoutout, pour être remercié de mon raid.
-32. En tant que propriétaire, je veux que le shoutout utilise une ligne de salutation personnelle du streamer quand elle existe, avec la variable `#twitch` remplacée par le lien de sa chaîne, et sinon une ligne par défaut (`#follow #twitch #icon`) ; `#name` y donne le nom affiché du streamer quand le bot l'a déjà vu, sinon le login tapé.
+32. En tant que propriétaire, je veux que le shoutout utilise une ligne de salutation personnelle du streamer quand elle existe, avec la variable `#twitch` remplacée par le lien de sa chaîne, et sinon une ligne par défaut (`#follow #twitch #icon`) ; `#name` y donne le nom affiché du streamer, sans `@`, quand le bot l'a déjà vu, sinon le login tapé, et `#atname` sa mention.
 33. En tant que propriétaire, je veux deux interrupteurs, l'un pour le shoutout sur `!so` et l'autre pour le shoutout sur raid, pour les activer séparément.
 34. En tant que propriétaire, je veux que chaque raid soit enregistré (raider, nombre de viewers, date), pour en tenir compte dans les productions.
 
@@ -139,7 +139,7 @@ Un bot Twitch minimaliste, pour la seule chaîne The Tangerine Club, en un seul 
   Un mot seul qui est un nom ou un code de pays (« USA », « Luxembourg ») se lit comme le pays : la ville de ce nom n'est cherchée que dans ce pays, et à défaut le pays est retenu sans coordonnées. Les noms absents du fichier `UK`, `England`, `Scotland`, `Wales` et `Northern Ireland` désignent le Royaume-Uni (`GB`).
   Le texte brut est toujours conservé tel que saisi, accents compris ; la recherche ignore accents et casse. Les coordonnées et le code pays restent vides si rien n'est trouvé, et un viewer sans coordonnées n'apparaît pas dans `!closest`. Le pays de la localisation choisit la langue de la ligne de salutation, par une table pays → langue reprise de l'ancien bot.
 - **`!closest`** : au plus 5 autres viewers localisés, dans un rayon de 500 km, triés par distance (haversine calculée en TypeScript). Les alias `!neighbour` et `!neighbor` de l'ancien bot font la même chose.
-- **Salutations** : délai de 8 h par viewer, compté à partir de la salutation effectivement envoyée ; une file envoie au plus un message toutes les 10 s ; pas de plage horaire. Les variables (`#name`, `#icon`, `#follow`, `#twitch`) sont remplacées au moment de l'envoi ; `#twitch` donne le lien de la chaîne du viewer salué, ou du streamer d'un shoutout.
+- **Salutations** : délai de 8 h par viewer, compté à partir de la salutation effectivement envoyée ; une file envoie au plus un message toutes les 10 s ; pas de plage horaire. Les variables (`#name`, `#atname`, `#icon`, `#follow`, `#twitch`) sont remplacées au moment de l'envoi, `#atname` avant `#name` ; `#name` donne le nom sans `@` et `#atname` la mention, comme dans l'ancien bot ; `#twitch` donne le lien de la chaîne du viewer salué, ou du streamer d'un shoutout.
 - **Shoutouts** : `!so` accepte le login avec ou sans `@`.
 - **Interrupteurs** : salutations, salutations hors stream, shoutout `!so`, shoutout raid ; stockés en base, lisibles et modifiables par le MCP.
 - **Outils MCP** (contrats fixes, sauf l'outil SQL) :
