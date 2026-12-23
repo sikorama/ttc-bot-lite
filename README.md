@@ -53,6 +53,8 @@ npm run console
 
 puis ouvrir <http://127.0.0.1:8788> (`CONSOLE_PORT` pour changer de port, `MCP_PORT` pour celui du tunnel). Tant que la page est ouverte, une interpellation dont le bot ne reconnaît pas le thème attend une réponse pendant 2 minutes avant la réponse automatique ; page fermée, le bot répond seul, tout de suite.
 
+Sous chaque interpellation en attente, Claude propose deux réponses, à envoyer telles quelles ou modifiées ; rien ne part sans validation. Elles viennent de la commande `claude` (Claude Code) de la machine, avec le compte qui y est connecté : les messages adressés au bot passent donc par ce compte. Sans elle, la console marche, sans propositions. Leur contexte se lit dans `console/contexte/` (non versionné), relu à chaque demande : `contexte.md`, notes libres sur les streamers, le programme et les sujets à éviter, et l'export CSV de StreamerSonglist.
+
 ## Importer les villes (géocodage de `!from`)
 
 `!from` cherche la localisation dans une table de villes, à remplir une fois (puis à chaque nouvelle version du fichier) depuis la base *World Cities Database – Basic* de simplemaps. Le fichier se télécharge à la main sur <https://simplemaps.com/data/world-cities>, et se range dans `cities/` (non versionné) :

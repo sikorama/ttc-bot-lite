@@ -102,12 +102,19 @@ function composer(card, interpellation) {
   refresh();
 
   const actions = el('div', { className: 'actions' }, submit, select);
-  return { node: el('div', {}, input, actions), actions, count };
+  const write = (text) => {
+    input.value = text;
+    input.dispatchEvent(new Event('input'));
+    input.focus();
+  };
+  return { node: el('div', {}, input, actions), actions, count, write };
 }
 
 function pendingCard(interpellation) {
   const card = el('article', { className: 'card waiting' });
-  const { node, actions, count } = composer(card, interpellation);
+  const { node, actions, count, write } = composer(card, interpellation);
+  const proposals = el('div', { className: 'proposals' });
+  card.showProposals = (found) => showProposals(proposals, card, interpellation.id, found, write);
   const ignore = el('button', { type: 'button', textContent: 'Ignorer' });
   ignore.addEventListener('click', () => act(card, '/api/ignore', { id: interpellation.id }));
   actions.append(ignore, count);
@@ -117,10 +124,41 @@ function pendingCard(interpellation) {
     el('div', { className: 'meta' }, el('strong', { textContent: interpellation.displayName }), countdown),
     el('p', { className: 'message', textContent: interpellation.text }),
     ...interpellation.personalLines.map((line) => el('p', { className: 'about', textContent: line })),
+    proposals,
     node,
     el('p', { className: 'error', role: 'alert', hidden: true }),
   );
   return card;
+}
+
+/** Shows the proposals of Claude; choosing one writes it in the reply field, to be edited or sent. */
+function showProposals(node, card, id, found, write) {
+  const key = JSON.stringify(found);
+  if (node.dataset.key === key) return;
+  node.dataset.key = key;
+  if (!found) return node.replaceChildren();
+  if (found.status === 'waiting') return node.replaceChildren(el('p', { className: 'note', textContent: 'Claude réfléchit…' }));
+  const again = el('button', { type: 'button', className: 'again', textContent: 'Autres propositions' });
+  again.addEventListener('click', () => act(card, '/api/propose', { id }));
+  const choices = found.texts.map((text) => {
+    const choice = el('button', { type: 'button', className: 'proposal', textContent: text });
+    choice.addEventListener('click', () => write(text));
+    return choice;
+  });
+  if (found.status === 'failed') choices.push(el('p', { className: 'note', textContent: "Claude n'a pas répondu." }));
+  node.replaceChildren(...choices, again);
+}
+
+/** Shows which model writes the proposals, when the console makes any. */
+function showModel({ model, models }) {
+  byId('model').hidden = !models;
+  if (!models) return;
+  const select = byId('model').querySelector('select');
+  if (select.options.length === 0) {
+    select.append(...models.map((name) => el('option', { value: name, textContent: name })));
+    select.addEventListener('change', () => send('/api/model', { model: select.value }).catch(() => {}));
+  }
+  if (document.activeElement !== select) select.value = model;
 }
 
 function historyCard(interpellation) {
@@ -216,6 +254,8 @@ const events = new EventSource('/api/events');
 events.onmessage = (message) => {
   const event = JSON.parse(message.data);
   if (event.connected) showState(event.state);
-  else setStatus(`${FAILURES[event.reason]} (${event.error})`, true);
+  for (const card of byId('pending').children) card.showProposals(event.proposals?.[JSON.parse(card.dataset.key)[0]]);
+  showModel(event);
+  if (!event.connected) setStatus(`${FAILURES[event.reason]} (${event.error})`, true);
 };
 events.onerror = () => setStatus('Console arrêtée : relance « npm run console »', true);

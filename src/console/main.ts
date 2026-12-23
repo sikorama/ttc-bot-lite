@@ -1,6 +1,8 @@
 /** Entry point of the console: npm run console, on the owner's machine, with the SSH tunnel open. */
+import { fileURLToPath } from 'node:url';
 import { MCP_HOST, MCP_PATH } from '../adapters/mcpServer.ts';
 import { mcpBotClient } from './botClient.ts';
+import { claudeCode } from './claude.ts';
 import { CONSOLE_HOST, startConsole } from './server.ts';
 
 function log(message: string): void {
@@ -24,6 +26,8 @@ const consolePort = port('CONSOLE_PORT', 8788);
 const server = await startConsole({
   bot: mcpBotClient({ url: `http://${MCP_HOST}:${port('MCP_PORT', 8787)}${MCP_PATH}`, token }),
   port: consolePort,
+  generate: claudeCode,
+  contextDir: fileURLToPath(new URL('../../console/contexte', import.meta.url)),
   log,
 });
 log(`Console: http://${CONSOLE_HOST}:${consolePort}`);

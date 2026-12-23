@@ -28,6 +28,10 @@ main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 4
 .waiting .message { font-size: 1.15rem; }
 .about, .answer, .note { margin: 4px 0; color: var(--soft); font-size: .9rem; overflow-wrap: anywhere; }
 .answer { color: var(--text); padding-left: 10px; border-left: 2px solid var(--line); }
+.proposals { display: grid; gap: 6px; margin: 8px 0; }
+.proposals .proposal { text-align: left; }
+.proposals .again { justify-self: start; font-size: .875rem; }
+#model { order: 1; margin-left: auto; color: var(--soft); font-size: .9rem; }
 .error { margin: 6px 0 0; color: var(--bad); }
 textarea { display: block; width: 100%; min-height: 3.2em; padding: 8px; resize: vertical; font: inherit; color: inherit;
   background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }

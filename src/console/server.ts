@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { BotRefusal, BotTokenError, type BotClient } from './botClient.ts';
+import type { Generate } from './claude.ts';
+import type { BotState } from './prompt.ts';
+import { Proposer } from './proposals.ts';
 
 /** Only loopback: the console is for the owner, on their own machine. */
 export const CONSOLE_HOST = '127.0.0.1';
@@ -13,6 +16,10 @@ export interface ConsoleOptions {
   bot: BotClient;
   port: number;
   syncEveryMs?: number;
+  /** Writes the proposals; none are made without it. */
+  generate?: Generate;
+  /** Folder of the owner's notes and song list, for the proposals. */
+  contextDir?: string;
   log(message: string): void;
 }
 
@@ -112,7 +119,17 @@ export function startConsole(options: ConsoleOptions): Promise<http.Server> {
   let timer: NodeJS.Timeout | undefined;
   let syncing = false;
   let syncAgain = false;
-  let connected: boolean | undefined;
+  let last: ConsoleEvent | undefined;
+  const proposer =
+    options.generate &&
+    new Proposer({ generate: options.generate, contextDir: options.contextDir ?? '', log, onChange: publish });
+
+  /** Tells every page what is known now. */
+  function publish(): void {
+    if (!last) return;
+    const event = JSON.stringify({ ...last, ...proposer?.view() });
+    for (const page of pages) page.write(`data: ${event}\n\n`);
+  }
 
   async function readState(): Promise<ConsoleEvent> {
     try {
@@ -133,9 +150,10 @@ export function startConsole(options: ConsoleOptions): Promise<http.Server> {
     clearTimeout(timer);
     const event = await readState();
     syncing = false;
-    if (event.connected !== connected) log(event.connected ? 'Bot: connected' : `Bot: out of reach (${event.error})`);
-    connected = event.connected;
-    for (const page of pages) page.write(`data: ${JSON.stringify(event)}\n\n`);
+    if (event.connected !== last?.connected) log(event.connected ? 'Bot: connected' : `Bot: out of reach (${event.error})`);
+    last = event;
+    if (event.connected) proposer?.update(event.state as BotState);
+    publish();
     if (pages.size > 0) timer = setTimeout(() => void sync(), syncAgain ? 0 : syncEveryMs);
   }
 
@@ -151,7 +169,15 @@ export function startConsole(options: ConsoleOptions): Promise<http.Server> {
   }
 
   async function act(path: string, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-    const action = ACTIONS[path];
+    if (proposer && path === '/api/propose') {
+      if (!proposer.retry((await readJson(req)).id)) throw new RequestError(422, 'This interpellation is not waiting.');
+      return sendJson(res, 200, {});
+    }
+    if (proposer && path === '/api/model') {
+      if (!proposer.chooseModel((await readJson(req)).model)) throw new RequestError(422, 'Unknown model.');
+      return sendJson(res, 200, {});
+    }
+    const action = Object.hasOwn(ACTIONS, path) ? ACTIONS[path] : undefined;
     if (!action) throw new RequestError(404, 'Not found');
     const { tool, args } = action(await readJson(req));
     try {
