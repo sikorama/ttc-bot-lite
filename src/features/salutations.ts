@@ -216,7 +216,7 @@ class SalutationQueue {
         }
         const viewer = this.#waiting.shift()!;
         // Replied to while in the queue: that was their salutation, or it will be.
-        if (inSalutationDelay(this.#ctx, viewer.id) || awaitsReply(this.#ctx.db, viewer.id)) continue;
+        if (inSalutationDelay(this.#ctx, viewer.id) || awaitsReply(this.#ctx, viewer.id)) continue;
         this.#lastSentAt = clock.now();
         await sendSalutation(viewer, this.#ctx);
       }
@@ -241,7 +241,7 @@ async function onMessage(event: ChatMessage, ctx: Context): Promise<void> {
   if (!currentStream(ctx.db) && !isSwitchOn(ctx.db, 'offline_salutations')) return;
   const queue = queueOf(ctx);
   if (queue.has(event.viewer.id)) return;
-  if (inSalutationDelay(ctx, event.viewer.id) || awaitsReply(ctx.db, event.viewer.id)) return;
+  if (inSalutationDelay(ctx, event.viewer.id) || awaitsReply(ctx, event.viewer.id)) return;
   await queue.push(event.viewer);
 }
 

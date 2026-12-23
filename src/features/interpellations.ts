@@ -82,78 +82,43 @@ function isConsoleOpen(ctx: Context): boolean {
   return ctx.clock.now() - (consoleSyncs.get(ctx) ?? -Infinity) < CONSOLE_TIMEOUT_MS;
 }
 
-function mayReply(ctx: Context, viewerId: string): boolean {
-  const now = ctx.clock.now();
-  return (
-    isSwitchOn(ctx.db, 'replies') &&
-    now - lastBotReplyAt(ctx.db) >= REPLY_SPACING_MS &&
-    now - lastBotReplyAt(ctx.db, viewerId) >= VIEWER_REPLY_DELAY_MS
-  );
+/** Earliest time an automatic reply can be sent, for replies to be spaced out. */
+function nextSlot(ctx: Context): number {
+  return Math.max(ctx.clock.now(), lastBotReplyAt(ctx.db) + REPLY_SPACING_MS);
+}
+
+/** Sends a reply, which counts as the viewer's salutation. */
+async function send(ctx: Context, viewerId: string, text: string): Promise<void> {
+  startSalutationDelay(ctx, viewerId);
+  await ctx.chat.say(text);
 }
 
 /**
- * Records the reply to an interpellation, to be sent by the caller. False when
- * there is one already: that one wins. It counts as the viewer's salutation.
+ * Replies with a line of the theme at `sendAt` (epoch ms), unless the viewer
+ * had a reply less than a minute before, or, meanwhile, replies are switched
+ * off or the stream ends.
  */
-function giveReply(ctx: Context, id: number, viewerId: string, text: string, by: 'bot' | 'owner'): boolean {
-  if (!claimReply(ctx, id, text, by)) return false;
-  startSalutationDelay(ctx, viewerId);
-  return true;
-}
-
-/** When the last automatic reply is sent, or will be (epoch ms), per core. */
-const lastSendings = new WeakMap<Context, number>();
-
-/** Sends an automatic reply in `delayMs`, or later to keep replies spaced out; not at all if they are switched off meanwhile. */
-async function sendLater(ctx: Context, id: number, text: string, delayMs: number): Promise<void> {
-  const now = ctx.clock.now();
-  const at = Math.max(now + delayMs, (lastSendings.get(ctx) ?? -Infinity) + REPLY_SPACING_MS);
-  lastSendings.set(ctx, at);
-  if (at <= now) return ctx.chat.say(text);
-  ctx.clock.setTimeout(() => {
-    if (!isSwitchOn(ctx.db, 'replies')) return withdrawReply(ctx.db, id);
-    ctx.chat.say(text).catch((err) => console.error('Reply failed:', err));
-  }, at - now);
-}
-
-function randomDelay([shortest, longest]: [number, number]): number {
-  return shortest + Math.round(Math.random() * (longest - shortest));
-}
-
-/** Replies with a line of the theme, in `delayMs`, within the limits of automatic replies. */
-async function replyFromTheme(
-  ctx: Context,
-  id: number,
-  viewer: ViewerIdentity,
-  theme: Theme | undefined,
-  delayMs: number,
-): Promise<void> {
-  if (!theme || !mayReply(ctx, viewer.id)) return;
+async function replyFromTheme(ctx: Context, id: number, viewer: ViewerIdentity, theme: Theme | undefined, sendAt: number): Promise<void> {
+  const { db, clock } = ctx;
+  if (!theme || !isSwitchOn(db, 'replies')) return;
+  if (clock.now() - lastBotReplyAt(db, viewer.id) < VIEWER_REPLY_DELAY_MS) return;
   const line = takeReplyLine(ctx, theme);
   if (line === undefined) return;
   const text = renderLineFor(viewer, line);
-  if (giveReply(ctx, id, viewer.id, text, 'bot')) await sendLater(ctx, id, text, delayMs);
+  if (!claimReply(db, id, { text, by: 'bot', sendAt })) return;
+
+  const wait = sendAt - clock.now();
+  if (wait <= 0) return send(ctx, viewer.id, text);
+  clock.setTimeout(() => {
+    if (!isSwitchOn(db, 'replies') || !currentStream(db)) return withdrawReply(db, id);
+    send(ctx, viewer.id, text).catch((err) => console.error('Reply failed:', err));
+  }, wait);
 }
 
-/** Calls onExpiry in `ms`. */
-function expireIn(ms: number, ctx: Context, id: number, viewer: ViewerIdentity): void {
-  ctx.clock.setTimeout(() => {
-    onExpiry(ctx, id, viewer).catch((err) => console.error('Reply failed:', err));
-  }, ms);
-}
-
-/**
- * End of the wait for the owner: the default line is sent, unless the owner
- * acted or the stream is over. Waits that end together are spaced out.
- */
+/** End of the wait for the owner: the default line is sent, unless the owner acted or the stream is over. */
 async function onExpiry(ctx: Context, id: number, viewer: ViewerIdentity): Promise<void> {
-  const spacing = lastBotReplyAt(ctx.db) + REPLY_SPACING_MS - ctx.clock.now();
-  if (spacing > 0) {
-    expireIn(spacing, ctx, id, viewer);
-    return;
-  }
   if (!closePending(ctx.db, id, 'unanswered')) return;
-  if (currentStream(ctx.db)) await replyFromTheme(ctx, id, viewer, defaultTheme(ctx), 0);
+  if (currentStream(ctx.db)) await replyFromTheme(ctx, id, viewer, defaultTheme(ctx), nextSlot(ctx));
 }
 
 async function onMessage(event: ChatMessage, ctx: Context): Promise<void> {
@@ -173,10 +138,18 @@ async function onMessage(event: ChatMessage, ctx: Context): Promise<void> {
     expiresAt: waits ? new Date(ctx.clock.now() + OWNER_WAIT_MS).toISOString() : null,
   });
   if (waits) {
-    expireIn(OWNER_WAIT_MS, ctx, id, viewer);
+    ctx.clock.setTimeout(() => {
+      onExpiry(ctx, id, viewer).catch((err) => console.error('Reply failed:', err));
+    }, OWNER_WAIT_MS);
     return;
   }
-  await replyFromTheme(ctx, id, viewer, theme ?? defaultTheme(ctx), randomDelay(ctx.replyDelayMs));
+  // In a rush, replies queue up, but not for long: a late one makes no sense in a chat.
+  const now = ctx.clock.now();
+  const [shortest, longest] = ctx.replyDelayMs;
+  const slot = nextSlot(ctx);
+  if (slot > now + 2 * longest) return;
+  const delay = shortest + Math.round(Math.random() * (longest - shortest));
+  await replyFromTheme(ctx, id, viewer, theme ?? defaultTheme(ctx), Math.max(now + delay, slot));
 }
 
 /** Refuses a rendered reply that is too long or contains a link. */
@@ -259,10 +232,10 @@ export const interpellations: Feature = {
         checkReply(text);
         const named = namesOf(interpellation).test(text);
         const reply = named ? text : `@${interpellation.displayName} ${text}`;
-        if (!giveReply(ctx, interpellation.id, interpellation.viewerId, reply, 'owner')) {
+        if (!claimReply(ctx.db, interpellation.id, { text: reply, by: 'owner', sendAt: ctx.clock.now() })) {
           throw new ToolError(`Interpellation ${interpellation.id} is already answered.`);
         }
-        await ctx.chat.say(reply);
+        await send(ctx, interpellation.viewerId, reply);
         if (theme) {
           const line = typed.replace(namesOf(interpellation), (_, at) => (at ? '#atname' : '#name'));
           addReplyLine(ctx, theme.id, named ? line : `#atname ${line}`);

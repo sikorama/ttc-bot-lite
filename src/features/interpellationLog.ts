@@ -120,15 +120,22 @@ export function findInterpellations(db: Database.Database, filter: Interpellatio
     .map(toInterpellation);
 }
 
-/** Marks as answered, before the reply is sent. False when it already was: the reply must not be sent. */
-export function claimReply(ctx: Context, id: number, reply: string, by: 'bot' | 'owner'): boolean {
+/**
+ * Marks as answered, before the reply is sent at `sendAt` (epoch ms), now or
+ * later. False when it already was: the reply must not be sent.
+ */
+export function claimReply(
+  db: Database.Database,
+  id: number,
+  { text, by, sendAt }: { text: string; by: 'bot' | 'owner'; sendAt: number },
+): boolean {
   return (
-    ctx.db
+    db
       .prepare(
         `UPDATE interpellations SET status = 'answered', reply = ?, replied_at = ?, replied_by = ?
          WHERE id = ? AND status <> 'answered'`,
       )
-      .run(reply, ctx.nowIso(), by, id).changes > 0
+      .run(text, new Date(sendAt).toISOString(), by, id).changes > 0
   );
 }
 
@@ -158,12 +165,16 @@ export function purgeInterpellations(ctx: Context): void {
   ctx.db.prepare('DELETE FROM interpellations WHERE received_at < ?').run(before);
 }
 
-/** True while an interpellation of the viewer waits for the owner: the reply will be their salutation. */
-export function awaitsReply(db: Database.Database, viewerId: string): boolean {
-  return db.prepare("SELECT 1 FROM interpellations WHERE viewer_id = ? AND status = 'pending'").get(viewerId) !== undefined;
+/** True while the viewer waits for the owner or for a reply about to be sent: it will be their salutation. */
+export function awaitsReply(ctx: Context, viewerId: string): boolean {
+  return (
+    ctx.db
+      .prepare("SELECT 1 FROM interpellations WHERE viewer_id = ? AND (status = 'pending' OR replied_at > ?)")
+      .get(viewerId, ctx.nowIso()) !== undefined
+  );
 }
 
-/** When the bot last replied on its own (epoch ms), to that viewer or to anyone. */
+/** When the last automatic reply was sent, or will be (epoch ms), to that viewer or to anyone. */
 export function lastBotReplyAt(db: Database.Database, viewerId?: string): number {
   const at = db
     .prepare(

@@ -400,3 +400,55 @@ test('the reply of the owner is sent at once', async () => {
   await call(bot, 'reply_to_interpellation', { id: 1, text: 'Lima!' });
   assert.deepEqual(texts(bot), ['@Alice Lima!']);
 });
+
+test('viewers who address the bot at the same time all get a reply, 5 seconds apart', async () => {
+  for (let i = 0; i < 30; i++) {
+    const bot = await unhurriedBot();
+    for (const id of ['1', '2', '3', '4']) await bot.message({ id, login: `viewer${id}` }, 'thanks ttcbot');
+    await bot.clock.advance(MINUTE);
+    const at = bot.chat.sent.map((s) => s.at);
+    assert.equal(at.length, 4);
+    for (let j = 1; j < at.length; j++) assert.ok(at[j]! - at[j - 1]! >= 5 * SECOND, at.join());
+  }
+});
+
+test('a rush is not answered endlessly: beyond the next 40 seconds, silence', async () => {
+  const bot = await unhurriedBot();
+  await call(bot, 'set_switch', { name: 'salutations', on: false });
+  const asked = bot.clock.now();
+  for (let i = 0; i < 30; i++) await bot.message({ id: `${i}`, login: `viewer${i}` }, 'thanks ttcbot');
+  await bot.clock.advance(5 * MINUTE);
+  assert.ok(bot.chat.sent.length <= 8, String(bot.chat.sent.length));
+  assert.ok(bot.chat.sent.at(-1)!.at - asked <= 40 * SECOND);
+});
+
+test('the minute between two replies to a viewer runs from the sending', async () => {
+  const bot = await unhurriedBot();
+  await bot.message(alice, 'thanks ttcbot');
+  await bot.clock.advance(20 * SECOND);
+  const sentAt = bot.chat.sent[0]!.at;
+  await bot.clock.advance(sentAt + MINUTE - 1 - bot.clock.now());
+  await bot.message(alice, 'thanks ttcbot');
+  assert.equal((await list(bot))[0]!.status, 'unanswered');
+});
+
+test('a viewer whose reply was cancelled by the switch is greeted at their next message', async () => {
+  const bot = await unhurriedBot();
+  await call(bot, 'add_salutation_line', { login: 'alice', text: 'Alice is here' });
+  await bot.message(alice, 'thanks ttcbot');
+  await call(bot, 'set_switch', { name: 'replies', on: false });
+  await bot.clock.advance(MINUTE);
+  await bot.message(alice, 'hi all');
+  assert.deepEqual(texts(bot), ['Alice is here']);
+});
+
+test('a reply is not sent once the stream is over', async () => {
+  const bot = await unhurriedBot();
+  await bot.clock.advance(15 * MINUTE - SECOND);
+  await bot.message(alice, 'thanks ttcbot');
+  await bot.clock.advance(SECOND);
+  await bot.observe(false);
+  await bot.clock.advance(MINUTE);
+  assert.deepEqual(texts(bot), []);
+  assert.equal((await list(bot))[0]!.status, 'unanswered');
+});
