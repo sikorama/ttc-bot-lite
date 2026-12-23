@@ -50,6 +50,34 @@ _Avoid_ : greet message, template
 Message du bot qui recommande la chaîne d'un autre streamer, déclenché par le `!so` d'un mod ou par un raid.
 _Avoid_ : SO, promo
 
+**Interpellation** :
+Message d'un viewer adressé au bot pendant un stream, parce qu'il le mentionne ou le nomme ; c'est le seul message du chat dont le texte est conservé.
+_Avoid_ : mention, question, ping
+
+**Réponse** :
+Message du bot qui répond à une interpellation, tiré d'une ligne de réponse ou envoyé depuis la console ; elle tient lieu de salutation si le viewer n'a pas encore été salué.
+_Avoid_ : reply, réplique
+
+**Scénario** :
+Ensemble nommé de thèmes et de lignes de salutation qui donne au bot son sujet du moment ; un scénario temporaire au plus est actif, jusqu'à sa date de fin, et le scénario permanent « base » sert le reste du temps.
+_Avoid_ : script, mode, campagne
+
+**Thème** :
+Sujet d'un scénario, reconnu dans une interpellation par ses mots-clés ; le thème par défaut, sans mot-clé, sert quand aucun autre n'est reconnu.
+_Avoid_ : topic, catégorie, intention
+
+**Ligne de réponse** :
+Texte modèle d'une réponse, rattaché à un thème.
+_Avoid_ : phrase, template
+
+**Console** :
+Page locale du propriétaire où il voit les interpellations, valide ou écrit les réponses et relit l'historique ; le bot fonctionne sans elle.
+_Avoid_ : interface, dashboard, admin
+
+**Proposition** :
+Texte de réponse suggéré par Claude dans la console, qui n'est envoyé qu'après validation du propriétaire.
+_Avoid_ : suggestion, brouillon
+
 ## Productions
 
 **Compte rendu de stream** :
