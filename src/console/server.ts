@@ -2,9 +2,8 @@ import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { BotRefusal, BotTokenError, type BotClient } from './botClient.ts';
-import type { Generate } from './claude.ts';
 import type { BotState } from './prompt.ts';
-import { Proposer } from './proposals.ts';
+import { Proposer, type ProposalSource } from './proposals.ts';
 
 /** Only loopback: the console is for the owner, on their own machine. */
 export const CONSOLE_HOST = '127.0.0.1';
@@ -16,10 +15,8 @@ export interface ConsoleOptions {
   bot: BotClient;
   port: number;
   syncEveryMs?: number;
-  /** Writes the proposals; none are made without it. */
-  generate?: Generate;
-  /** Folder of the owner's notes and song list, for the proposals. */
-  contextDir?: string;
+  /** Where proposals come from; none are made without it. */
+  proposals?: ProposalSource;
   log(message: string): void;
 }
 
@@ -120,9 +117,7 @@ export function startConsole(options: ConsoleOptions): Promise<http.Server> {
   let syncing = false;
   let syncAgain = false;
   let last: ConsoleEvent | undefined;
-  const proposer =
-    options.generate &&
-    new Proposer({ generate: options.generate, contextDir: options.contextDir ?? '', log, onChange: publish });
+  const proposer = options.proposals && new Proposer({ ...options.proposals, log, onChange: publish });
 
   /** Tells every page what is known now. */
   function publish(): void {

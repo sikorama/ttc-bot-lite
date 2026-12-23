@@ -20,7 +20,8 @@ export class ConfigError extends Error {
   override name = 'ConfigError';
 }
 
-const REQUIRED = [
+/** Obligatory variables, secrets among them. */
+export const REQUIRED = [
   'CHANNEL_NAME',
   'CHANNEL_PASSWORD',
   'CLIENT_ID',

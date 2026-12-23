@@ -2,15 +2,22 @@ import { MODELS, type Generate, type Model } from './claude.ts';
 import { promptInput, systemPrompt, type BotState } from './prompt.ts';
 
 const PROPOSALS_PER_INTERPELLATION = 2;
+const TIMEOUT_MS = 20_000;
 
 export interface Proposals {
   status: 'waiting' | 'ready' | 'failed';
   texts: string[];
 }
 
-export interface ProposerOptions {
+export interface ProposalSource {
   generate: Generate;
+  /** Folder of the owner's notes and song list. */
   contextDir: string;
+  /** Time given to `generate`, 20 seconds by default. */
+  timeoutMs?: number;
+}
+
+export interface ProposerOptions extends ProposalSource {
   log(message: string): void;
   /** Called when proposals have changed. */
   onChange(): void;
@@ -79,21 +86,34 @@ export class Proposer {
   }
 
   async #ask(id: number): Promise<Proposals> {
-    const { generate, contextDir, log } = this.#options;
+    const { generate, contextDir, timeoutMs = TIMEOUT_MS, log } = this.#options;
+    const abort = new AbortController();
+    let timer: NodeJS.Timeout | undefined;
+    // Settles on time whatever the generator does: a stuck one must not hold up the others.
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error(`no answer within ${timeoutMs} ms`));
+        abort.abort();
+      }, timeoutMs);
+    });
     try {
       const state = this.#state!;
       const interpellation = state.pending.find((i) => i.id === id)!;
-      const texts = await generate({
+      const request = {
         model: this.#model,
         system: systemPrompt(contextDir),
         input: promptInput(state, interpellation),
-      });
+        signal: abort.signal,
+      };
+      const texts = await Promise.race([generate(request), timeout]);
       const usable = texts.map((t) => t.replace(/\s+/g, ' ').trim()).filter((t) => t !== '');
       if (usable.length === 0) throw new Error('no proposal');
       return { status: 'ready', texts: usable.slice(0, PROPOSALS_PER_INTERPELLATION) };
     } catch (error) {
       log(`Proposals failed: ${(error as Error).message}`);
       return { status: 'failed', texts: [] };
+    } finally {
+      clearTimeout(timer);
     }
   }
 }

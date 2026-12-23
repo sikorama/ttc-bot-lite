@@ -26,8 +26,10 @@ const consolePort = port('CONSOLE_PORT', 8788);
 const server = await startConsole({
   bot: mcpBotClient({ url: `http://${MCP_HOST}:${port('MCP_PORT', 8787)}${MCP_PATH}`, token }),
   port: consolePort,
-  generate: claudeCode,
-  contextDir: fileURLToPath(new URL('../../console/contexte', import.meta.url)),
+  proposals: {
+    generate: claudeCode,
+    contextDir: fileURLToPath(new URL('../../console/contexte', import.meta.url)),
+  },
   log,
 });
 log(`Console: http://${CONSOLE_HOST}:${consolePort}`);

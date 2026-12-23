@@ -21,6 +21,7 @@ function el(tag, props = {}, ...children) {
 
 /** Difference between the bot's clock and this machine's, in ms. */
 let clockOffset = 0;
+let lastNow = '';
 let themes = [];
 let themesKey = '';
 /** What is being typed, by interpellation id: it outlives the card, which is rebuilt when the wait ends. */
@@ -103,9 +104,10 @@ function composer(card, interpellation) {
 
   const actions = el('div', { className: 'actions' }, submit, select);
   const write = (text) => {
-    input.value = text;
-    input.dispatchEvent(new Event('input'));
     input.focus();
+    input.select();
+    // Deprecated, but the only way to let Ctrl+Z bring back what was typed.
+    document.execCommand('insertText', false, text);
   };
   return { node: el('div', {}, input, actions), actions, count, write };
 }
@@ -114,7 +116,7 @@ function pendingCard(interpellation) {
   const card = el('article', { className: 'card waiting' });
   const { node, actions, count, write } = composer(card, interpellation);
   const proposals = el('div', { className: 'proposals' });
-  card.showProposals = (found) => showProposals(proposals, card, interpellation.id, found, write);
+  card.showProposals = (entry) => showProposals(proposals, card, interpellation.id, entry, write);
   const ignore = el('button', { type: 'button', textContent: 'Ignorer' });
   ignore.addEventListener('click', () => act(card, '/api/ignore', { id: interpellation.id }));
   actions.append(ignore, count);
@@ -132,20 +134,20 @@ function pendingCard(interpellation) {
 }
 
 /** Shows the proposals of Claude; choosing one writes it in the reply field, to be edited or sent. */
-function showProposals(node, card, id, found, write) {
-  const key = JSON.stringify(found);
+function showProposals(node, card, id, entry, write) {
+  const key = JSON.stringify(entry);
   if (node.dataset.key === key) return;
   node.dataset.key = key;
-  if (!found) return node.replaceChildren();
-  if (found.status === 'waiting') return node.replaceChildren(el('p', { className: 'note', textContent: 'Claude réfléchit…' }));
+  if (!entry) return node.replaceChildren();
+  if (entry.status === 'waiting') return node.replaceChildren(el('p', { className: 'note', textContent: 'Claude réfléchit…' }));
   const again = el('button', { type: 'button', className: 'again', textContent: 'Autres propositions' });
   again.addEventListener('click', () => act(card, '/api/propose', { id }));
-  const choices = found.texts.map((text) => {
+  const choices = entry.texts.map((text) => {
     const choice = el('button', { type: 'button', className: 'proposal', textContent: text });
     choice.addEventListener('click', () => write(text));
     return choice;
   });
-  if (found.status === 'failed') choices.push(el('p', { className: 'note', textContent: "Claude n'a pas répondu." }));
+  if (entry.status === 'failed') choices.push(el('p', { className: 'note', textContent: "Claude n'a pas répondu." }));
   node.replaceChildren(...choices, again);
 }
 
@@ -221,7 +223,9 @@ function setStatus(text, bad) {
 }
 
 function showState(state) {
-  clockOffset = Date.parse(state.now) - Date.now();
+  // The same state comes again when only the proposals have changed: its date is then a past one.
+  if (state.now !== lastNow) clockOffset = Date.parse(state.now) - Date.now();
+  lastNow = state.now;
   const stream = state.live ? 'Stream en cours' : 'Hors stream';
   setStatus(`${stream} · scénario « ${state.scenario} »${state.replies ? '' : ' · réponses automatiques coupées'}`, false);
 

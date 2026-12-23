@@ -47,10 +47,13 @@ async function openConsole(
     port: 0,
     syncEveryMs: 15,
     log: () => {},
-    contextDir,
-    generate: (request) => {
-      requests.push(request);
-      return options.generate(request);
+    proposals: {
+      contextDir,
+      timeoutMs: 100,
+      generate: (request) => {
+        requests.push(request);
+        return options.generate(request);
+      },
     },
   });
   t.after(() => {
@@ -141,6 +144,19 @@ test('a failure is shown and does not stop the next one; proposals can be asked 
   assert.equal((await post('/api/propose', { id: 1 })).status, 200);
   await until(ready(1));
   assert.equal((await post('/api/propose', { id: 99 })).status, 422);
+});
+
+test('a generator that never ends is abandoned, and told so; the next one is asked', async (t) => {
+  let aborted = false;
+  const generate = (request: GenerationRequest) => {
+    if (!request.input.includes('Alice')) return Promise.resolve(['a', 'b']);
+    request.signal.addEventListener('abort', () => (aborted = true));
+    return new Promise<string[]>(() => {});
+  };
+  const { until } = await openConsole(t, { pending: [alice, bob], generate });
+  const event = await until(ready(2));
+  assert.equal(event.proposals[1]!.status, 'failed');
+  assert.ok(aborted);
 });
 
 test('the owner chooses the model of the next proposals', async (t) => {
