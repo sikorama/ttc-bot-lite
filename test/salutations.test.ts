@@ -159,7 +159,7 @@ test('the 8-hour delay counts from the salutation sent, not from the message', a
 
 test('the switches are read and toggled through the MCP; offline salutations off by default, the others on', async () => {
   const bot = await startTestCore();
-  const defaults = { salutations: true, offline_salutations: false, so_shoutout: true, raid_shoutout: true };
+  const defaults = { salutations: true, offline_salutations: false, so_shoutout: true, raid_shoutout: true, replies: true };
 
   assert.deepEqual(await bot.core.callTool('get_switches', {}), defaults);
   assert.deepEqual(await bot.core.callTool('set_switch', { name: 'offline_salutations', on: true }), {

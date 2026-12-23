@@ -1,12 +1,14 @@
 import type { Feature } from '../core/feature.ts';
 import { geocoding } from './geocoding.ts';
 import { ignoredBots } from './ignoredBots.ts';
+import { interpellations } from './interpellations.ts';
 import { localisationImages } from './localisationImages/index.ts';
 import { localisations } from './localisations.ts';
 import { monthlyRanking } from './monthlyRanking.ts';
 import { presences } from './presences.ts';
 import { productions } from './productions.ts';
 import { salutations } from './salutations.ts';
+import { scenarios } from './scenarios.ts';
 import { shoutouts } from './shoutouts.ts';
 import { sqlQuery } from './sqlQuery.ts';
 import { streamSummaries } from './streamSummaries.ts';
@@ -31,6 +33,8 @@ export const features: Feature[] = [
   localisationImages,
   monthlyRanking,
   switches,
+  scenarios,
+  interpellations,
   salutations,
   shoutouts,
   streamSummaries,

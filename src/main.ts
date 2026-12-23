@@ -41,6 +41,7 @@ const core = await startCore({
   discord: discordWebhook(config.discordWebhookUrl),
   db,
   readOnlyDb,
+  botLogin: config.botLogin,
 });
 
 // Events go to the core one at a time, in arrival order.

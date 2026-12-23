@@ -10,6 +10,8 @@ export interface Context {
   db: Database.Database;
   /** Connection opened read-only (the same as db when none was given, as in tests). */
   readOnlyDb: Database.Database;
+  /** Login of the bot account, lower case. */
+  botLogin: string;
   /** Dispatches a domain event to every feature, in feature order. */
   emit(event: BotEvent): Promise<void>;
   /** Current time as an ISO 8601 UTC string, the format of every date column. */

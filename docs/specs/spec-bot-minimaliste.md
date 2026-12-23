@@ -66,7 +66,7 @@ Un bot Twitch minimaliste, pour la seule chaîne The Tangerine Club, en un seul 
 37. En tant que propriétaire, je veux qu'un stream soit considéré terminé après 15 minutes hors ligne, avec pour heure de fin le dernier moment où il a été vu en ligne.
 38. En tant que propriétaire, je veux qu'une observation en ligne arrivant 15 minutes ou plus après la dernière observation en ligne (sondeur muet, bot suspendu) ferme le stream ouvert et en ouvre un nouveau, pour que deux diffusions ne soient pas confondues.
 39. En tant que viewer, je veux être compté présent à un stream dès mon premier message pendant ce stream, pour figurer dans les comptes rendus et le classement.
-40. En tant que propriétaire, je veux que la présence garde l'heure du premier message et le nombre de messages, mais pas leur texte, pour ne conserver que le nécessaire.
+40. En tant que propriétaire, je veux que la présence garde l'heure du premier message et le nombre de messages, mais pas leur texte, pour ne conserver que le nécessaire ; seul le texte des interpellations est conservé, 30 jours (spec des scénarios et de la console).
 41. En tant que propriétaire, je veux qu'aucun message hors stream ne produise de présence.
 42. En tant que propriétaire, je veux qu'un redémarrage du bot pendant un stream le rattache au stream en cours plutôt que d'en ouvrir un nouveau, quand la coupure dure moins de 15 minutes.
 
@@ -95,7 +95,7 @@ Un bot Twitch minimaliste, pour la seule chaîne The Tangerine Club, en un seul 
 
 58. En tant que propriétaire, je veux interroger les statistiques par un outil SQL en lecture seule, pour poser n'importe quelle question sur les données sans outil dédié.
 59. En tant que propriétaire, je veux que l'outil SQL refuse toute écriture, pour qu'une requête ne puisse pas abîmer la base.
-60. En tant que propriétaire, je veux lire et basculer les quatre interrupteurs via le MCP.
+60. En tant que propriétaire, je veux lire et basculer les interrupteurs via le MCP.
 61. En tant que propriétaire, je veux gérer la liste des bots ignorés via le MCP.
 62. En tant que propriétaire, je veux modifier ou effacer la localisation d'un viewer via le MCP, pour corriger un lieu mal reconnu.
 63. En tant que propriétaire, je veux remettre à zéro le délai de salutation d'un viewer via le MCP, pour qu'il soit salué de nouveau.

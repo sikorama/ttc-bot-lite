@@ -23,6 +23,7 @@ export const SWITCHES = {
   offline_salutations: { description: 'Greets viewers outside a stream too.', default: false },
   so_shoutout: { description: "Shoutout on a mod's !so @streamer.", default: true },
   raid_shoutout: { description: 'Shoutout of a streamer who raids the channel.', default: true },
+  replies: { description: 'Replies on its own to viewers who address the bot.', default: true },
 } as const satisfies Record<string, { description: string; default: boolean }>;
 
 export type SwitchName = keyof typeof SWITCHES;

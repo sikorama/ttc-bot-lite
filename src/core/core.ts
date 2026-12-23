@@ -13,6 +13,8 @@ export interface CoreDeps {
   db: Database.Database;
   /** A second connection to the same file, opened with { readonly: true }, for the SQL tool. */
   readOnlyDb?: Database.Database;
+  /** Login of the bot account, by which viewers address it. */
+  botLogin: string;
   features?: Feature[];
 }
 
@@ -49,6 +51,7 @@ export async function startCore(deps: CoreDeps): Promise<Core> {
     discord,
     db,
     readOnlyDb: deps.readOnlyDb ?? db,
+    botLogin: deps.botLogin.toLowerCase(),
     nowIso: () => new Date(clock.now()).toISOString(),
     emit: dispatch,
   };

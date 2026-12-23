@@ -1,20 +1,15 @@
 import type Database from 'better-sqlite3';
 import type { ChatMessage, ViewerIdentity } from '../core/events.ts';
 import { ToolError, type Context, type Feature } from '../core/feature.ts';
+import { awaitsReply } from './interpellationLog.ts';
+import { pickRandom, type Random } from './random.ts';
+import { scenarioSalutationLines } from './scenarios.ts';
 import { currentStream } from './streams.ts';
 import { isSwitchOn } from './switches.ts';
 import { knownViewerId, normalizeLogin } from './viewers.ts';
 
 /** Minimum time between two salutations of the same viewer, from the one sent. */
 export const SALUTATION_DELAY_MS = 8 * 60 * 60_000;
-
-/** A random number in [0, 1), as Math.random gives. */
-export type Random = () => number;
-
-/** One element of `items` at random (the old bot's randElement). */
-export function pickRandom<T>(items: readonly T[], random: Random = Math.random): T | undefined {
-  return items[Math.floor(random() * items.length)];
-}
 
 /** Country (ISO2, lower case) → language of its salutation lines; other countries get English. From the old bot. */
 export const COUNTRY_LANGUAGES: Record<string, string> = {
@@ -79,12 +74,15 @@ function languageLines(db: Database.Database, language: string): string[] {
 }
 
 /**
- * The line a viewer is greeted with: a personal line if they have one,
- * else a line of their language, else an English line.
+ * The line a viewer is greeted with: a personal line if they have one, else a
+ * line of the temporary scenario, else of their language, else in English.
  */
-function salutationLine(db: Database.Database, viewer: ViewerIdentity): string | undefined {
+function salutationLine(ctx: Context, viewer: ViewerIdentity): string | undefined {
+  const { db } = ctx;
   const personal = personalLines(db, viewer.login);
   if (personal.length > 0) return pickRandom(personal);
+  const scenario = scenarioSalutationLines(ctx);
+  if (scenario.length > 0) return pickRandom(scenario);
   const iso2 = db.prepare('SELECT iso2 FROM localisations WHERE viewer_id = ?').pluck().get(viewer.id) as
     | string
     | null
@@ -143,6 +141,12 @@ export function channelLink(login: string): string {
   return `https://twitch.tv/${login.toLowerCase()} `;
 }
 
+/** True while the viewer's delay runs: they are not to be greeted. */
+function inSalutationDelay(ctx: Context, viewerId: string): boolean {
+  const last = lastSalutationAt(ctx.db, viewerId);
+  return last !== undefined && ctx.clock.now() - last < SALUTATION_DELAY_MS;
+}
+
 function lastSalutationAt(db: Database.Database, viewerId: string): number | undefined {
   const at = db.prepare('SELECT sent_at FROM last_salutations WHERE viewer_id = ?').pluck().get(viewerId) as
     | string
@@ -153,17 +157,22 @@ function lastSalutationAt(db: Database.Database, viewerId: string): number | und
 /** Minimum time between two salutations sent to the chat. */
 export const SALUTATION_SPACING_MS = 10_000;
 
-/** Sends one salutation and starts the viewer's 8-hour delay. */
-async function sendSalutation(viewer: ViewerIdentity, ctx: Context): Promise<void> {
-  const line = salutationLine(ctx.db, viewer);
-  if (line === undefined) return;
-  await ctx.chat.say(renderLine(line, viewer.displayName, { twitch: channelLink(viewer.login) }));
+/** Starts the viewer's 8-hour delay: they have just been greeted, or replied to. */
+export function startSalutationDelay(ctx: Context, viewerId: string): void {
   ctx.db
     .prepare(
       `INSERT INTO last_salutations (viewer_id, sent_at) VALUES (?, ?)
        ON CONFLICT (viewer_id) DO UPDATE SET sent_at = excluded.sent_at`,
     )
-    .run(viewer.id, ctx.nowIso());
+    .run(viewerId, ctx.nowIso());
+}
+
+/** Sends one salutation and starts the viewer's delay. */
+async function sendSalutation(viewer: ViewerIdentity, ctx: Context): Promise<void> {
+  const line = salutationLine(ctx, viewer);
+  if (line === undefined) return;
+  await ctx.chat.say(renderLine(line, viewer.displayName, { twitch: channelLink(viewer.login) }));
+  startSalutationDelay(ctx, viewer.id);
 }
 
 /** Salutations waiting to be sent, at most one every SALUTATION_SPACING_MS. One per core. */
@@ -201,6 +210,8 @@ class SalutationQueue {
           return;
         }
         const viewer = this.#waiting.shift()!;
+        // Replied to while in the queue: that was their salutation, or it will be.
+        if (inSalutationDelay(this.#ctx, viewer.id) || awaitsReply(this.#ctx.db, viewer.id)) continue;
         this.#lastSentAt = clock.now();
         await sendSalutation(viewer, this.#ctx);
       }
@@ -225,8 +236,7 @@ async function onMessage(event: ChatMessage, ctx: Context): Promise<void> {
   if (!currentStream(ctx.db) && !isSwitchOn(ctx.db, 'offline_salutations')) return;
   const queue = queueOf(ctx);
   if (queue.has(event.viewer.id)) return;
-  const last = lastSalutationAt(ctx.db, event.viewer.id);
-  if (last !== undefined && ctx.clock.now() - last < SALUTATION_DELAY_MS) return;
+  if (inSalutationDelay(ctx, event.viewer.id) || awaitsReply(ctx.db, event.viewer.id)) return;
   await queue.push(event.viewer);
 }
 

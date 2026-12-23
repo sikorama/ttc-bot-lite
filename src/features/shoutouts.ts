@@ -1,6 +1,7 @@
 import type { ChatMessage, Raid } from '../core/events.ts';
 import type { Context, Feature } from '../core/feature.ts';
-import { channelLink, personalLines, pickRandom, renderLine } from './salutations.ts';
+import { pickRandom } from './random.ts';
+import { channelLink, personalLines, renderLine } from './salutations.ts';
 import { currentStream } from './streams.ts';
 import { parseCommand } from './commands.ts';
 import { isSwitchOn } from './switches.ts';

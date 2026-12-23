@@ -5,6 +5,9 @@ import type { ChatMessage } from '../../src/core/events.ts';
 
 const MINUTE = 60_000;
 
+/** Login of the bot account in the tests. */
+export const BOT_LOGIN = 'thetangerinebot';
+
 /** Clock whose time only moves when the test calls advance(). */
 export class FakeClock implements Clock {
   #now: number;
@@ -120,7 +123,7 @@ export async function startTestCore(start = '2026-01-05T20:00:00Z') {
   const clock = new FakeClock(Date.parse(start));
   const chat = new FakeChat(clock);
   const discord = new FakeDiscord(clock);
-  let core: Core = await startCore({ clock, chat, discord, db });
+  let core: Core = await startCore({ clock, chat, discord, db, botLogin: BOT_LOGIN });
 
   return {
     get core() {
@@ -132,7 +135,7 @@ export async function startTestCore(start = '2026-01-05T20:00:00Z') {
     /** The bot's database, for setup steps run outside the core (e.g. the cities import). */
     db,
     async restart(): Promise<void> {
-      core = await startCore({ clock, chat, discord, db });
+      core = await startCore({ clock, chat, discord, db, botLogin: BOT_LOGIN });
     },
     /** Rows of a read-only SQL query, through the MCP SQL tool. */
     async sql(query: string): Promise<Record<string, unknown>[]> {

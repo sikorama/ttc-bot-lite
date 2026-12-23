@@ -1,0 +1,313 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { startTestCore, type TestBot } from './support/harness.ts';
+
+const alice = { id: '1001', login: 'alice', displayName: 'Alice' };
+
+/** A bot during a stream, outside the comeback dates: only the scenario « base » is active. */
+async function liveBot(start?: string) {
+  const bot = await startTestCore(start);
+  await bot.observe(true);
+  return bot;
+}
+
+function texts(bot: TestBot): string[] {
+  return bot.chat.sent.map((s) => s.text);
+}
+
+test('a viewer who thanks the bot by its login gets one reply of the « merci » theme, and no salutation', async () => {
+  const bot = await liveBot();
+
+  await bot.message(alice, 'Thanks @TheTangerineBot!');
+
+  assert.equal(bot.chat.sent.length, 1);
+  assert.match(texts(bot)[0]!, /^(Thank youuuu Alice :\)|Alice <3 <3 <3)$/);
+});
+
+test('the bot is recognized by its login without @, by a nickname, whatever the case and punctuation', async () => {
+  for (const text of ['thanks thetangerinebot', 'TTCbot, thanks', 'thanks, Tangerine Bot!!']) {
+    const bot = await liveBot();
+    await bot.message(alice, text);
+    assert.match(texts(bot)[0]!, /^(Thank youuuu|Alice <3)/, text);
+  }
+});
+
+test('a message that does not name the bot, or only contains its name in another word, gets no reply', async () => {
+  const bot = await liveBot();
+  await bot.message(alice, 'hi');
+  await bot.message(alice, 'thanks everyone');
+  await bot.message(alice, 'thanks ttcbots');
+  assert.equal(bot.chat.sent.length, 1, 'the salutation only');
+});
+
+test('a nickname alone (it is also an emote) gets no reply, the login alone does', async () => {
+  const bot = await liveBot();
+  await bot.message(alice, 'hi');
+  await bot.message(alice, 'ttcBot ttcBot');
+  assert.equal(bot.chat.sent.length, 1, 'the salutation only');
+
+  await bot.message(alice, '@thetangerinebot');
+  assert.equal(bot.chat.sent.length, 2);
+});
+
+test('a message without a known theme gets a default line', async () => {
+  const bot = await liveBot();
+  await bot.message(alice, 'ttcbot what is the capital of Peru?');
+  assert.match(texts(bot)[0]!, /only a bot|nice bot|eep boop/);
+});
+
+test('accents do not matter, and a keyword can be several words', async () => {
+  const bot = await liveBot();
+  await bot.message(alice, 'ttcbot ca va ?');
+  assert.match(texts(bot)[0]!, /nominal|feeling good/);
+});
+
+test('no reply outside a stream, to a command, or to an ignored bot', async () => {
+  const offline = await startTestCore();
+  await offline.message(alice, 'thanks ttcbot');
+  assert.deepEqual(texts(offline), []);
+
+  const bot = await liveBot();
+  await bot.message(alice, 'hi');
+  await bot.message(alice, '!hug thanks ttcbot');
+  await bot.message({ id: '9', login: 'nightbot' }, 'thanks ttcbot');
+  assert.equal(bot.chat.sent.length, 1, 'the salutation only');
+});
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const DAY = 24 * 60 * MINUTE;
+const bob = { id: '1002', login: 'bob', displayName: 'Bob' };
+
+interface Interpellation {
+  id: number;
+  login: string;
+  displayName: string;
+  text: string;
+  theme: string | null;
+  status: string;
+  reply: string | null;
+  repliedBy: string | null;
+  toReview: boolean;
+}
+interface ConsoleState {
+  now: string;
+  live: boolean;
+  scenario: string;
+  pending: (Interpellation & { expiresAt: string; personalLines: string[] })[];
+  history: Interpellation[];
+}
+
+const call = (bot: TestBot, name: string, args: Record<string, unknown> = {}) => bot.core.callTool(name, args);
+const list = async (bot: TestBot, args = {}) => (await call(bot, 'list_interpellations', args)) as Interpellation[];
+const sync = async (bot: TestBot) => (await call(bot, 'sync_console')) as ConsoleState;
+
+/** Keeps the console open for `ms`, synchronizing every 3 seconds as it does. */
+async function consoleOpenFor(bot: TestBot, ms: number) {
+  for (let t = 0; t < ms; t += 3 * SECOND) {
+    await sync(bot);
+    await bot.clock.advance(Math.min(3 * SECOND, ms - t));
+  }
+}
+
+test('an interpellation is kept with its theme and its reply; other messages are not kept', async () => {
+  const bot = await liveBot();
+  await bot.message(alice, 'Thanks @TheTangerineBot!');
+  await bot.message(bob, 'nice song');
+
+  const [kept, ...others] = await list(bot);
+  assert.deepEqual(others, []);
+  assert.equal(kept!.login, 'alice');
+  assert.equal(kept!.text, 'Thanks @TheTangerineBot!');
+  assert.equal(kept!.theme, 'base/merci');
+  assert.equal(kept!.status, 'answered');
+  assert.equal(kept!.repliedBy, 'bot');
+  assert.equal(kept!.reply, texts(bot)[0]);
+});
+
+test('a viewer gets at most one reply a minute, the chat one every 5 seconds; beyond, silence', async () => {
+  const bot = await liveBot();
+  const at = () => bot.chat.sent.map((s) => s.at - bot.chat.sent[0]!.at);
+  await bot.message(alice, 'thanks ttcbot');
+  await bot.clock.advance(5 * SECOND - 1);
+  await bot.message({ ...bob, badges: [] }, 'thanks ttcbot'); // too early for the chat: greeted instead
+  assert.equal((await list(bot)).find((i) => i.login === 'bob')!.status, 'unanswered');
+
+  await bot.clock.advance(MINUTE - 5 * SECOND); // 1 ms before Alice's minute
+  await bot.message(alice, 'thanks ttcbot');
+  assert.equal(at().length, 2, "Alice's reply and Bob's salutation");
+  await bot.clock.advance(1);
+  await bot.message(alice, 'thanks ttcbot');
+  assert.equal(at().at(-1), MINUTE);
+});
+
+test('a viewer waiting for their salutation is not greeted after a reply', async () => {
+  const bot = await liveBot();
+  await bot.message(bob, 'hi');
+  await bot.message(alice, 'hi'); // greeted 10 seconds after Bob
+  await bot.message(alice, 'thanks ttcbot');
+  await bot.clock.advance(MINUTE);
+  assert.equal(bot.chat.sent.length, 2);
+});
+
+test('the replies switch stops automatic replies; the viewer is greeted as usual', async () => {
+  const bot = await liveBot();
+  await call(bot, 'set_switch', { name: 'replies', on: false });
+  await call(bot, 'add_salutation_line', { login: 'alice', text: 'Alice is here' });
+
+  await bot.message(alice, 'thanks ttcbot');
+
+  assert.deepEqual(texts(bot), ['Alice is here']);
+  assert.equal((await list(bot))[0]!.status, 'unanswered');
+});
+
+test('with the console open, an unknown theme waits 2 minutes, then the default line is sent', async () => {
+  const bot = await liveBot();
+  await sync(bot);
+  await bot.message(alice, 'ttcbot what is the capital of Peru?');
+  await bot.message(alice, 'anyone?');
+
+  const { pending, live, scenario } = await sync(bot);
+  assert.deepEqual([live, scenario], [true, 'base']);
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0]!.text, 'ttcbot what is the capital of Peru?');
+  assert.equal(Date.parse(pending[0]!.expiresAt) - bot.clock.now(), 2 * MINUTE);
+
+  await consoleOpenFor(bot, 2 * MINUTE - 1);
+  assert.deepEqual(texts(bot), [], 'neither reply nor salutation while waiting');
+  await bot.clock.advance(1);
+  assert.equal(bot.chat.sent.length, 1);
+  assert.match(texts(bot)[0]!, /only a bot|nice bot|eep boop/);
+  assert.deepEqual((await sync(bot)).pending, []);
+});
+
+test('with the console open, a known theme is answered at once', async () => {
+  const bot = await liveBot();
+  await sync(bot);
+  await bot.message(alice, 'thanks ttcbot');
+  assert.equal(bot.chat.sent.length, 1);
+});
+
+test('30 seconds after its last synchronization the console is closed: the default line is immediate', async () => {
+  const bot = await liveBot();
+  await sync(bot);
+  await bot.clock.advance(30 * SECOND);
+  await list(bot); // reading interpellations does not open the console
+  await bot.message(alice, 'ttcbot what is the capital of Peru?');
+  assert.equal(bot.chat.sent.length, 1);
+});
+
+test('the owner answers a waiting interpellation: the bot mentions the viewer, and nothing else is sent', async () => {
+  const bot = await liveBot();
+  await sync(bot);
+  await bot.message(alice, 'ttcbot what is the capital of Peru?');
+  const { id } = (await sync(bot)).pending[0]!;
+
+  await call(bot, 'reply_to_interpellation', { id, text: 'Lima, I think!' });
+  await consoleOpenFor(bot, 3 * MINUTE);
+  await bot.message(alice, 'wow'); // no salutation: the reply counts as one
+
+  assert.deepEqual(texts(bot), ['@Alice Lima, I think!']);
+  const [kept] = await list(bot);
+  assert.deepEqual([kept!.status, kept!.repliedBy, kept!.reply], ['answered', 'owner', '@Alice Lima, I think!']);
+  await assert.rejects(call(bot, 'reply_to_interpellation', { id, text: 'Again' }), /already answered/);
+});
+
+test('the mention is not added when the reply names the viewer', async () => {
+  const bot = await liveBot();
+  await sync(bot);
+  await bot.message(alice, 'ttcbot what is the capital of Peru?');
+  await call(bot, 'reply_to_interpellation', { id: 1, text: 'Lima, alice!' });
+  assert.deepEqual(texts(bot), ['Lima, alice!']);
+});
+
+test('a reply can be kept as a line of a theme, for any viewer', async () => {
+  const bot = await liveBot();
+  const theme = (await call(bot, 'save_theme', { scenario: 'base', name: 'geo', keywords: ['peru'] })) as { id: number };
+  await sync(bot);
+  await bot.message(alice, 'ttcbot what is the capital of Peru?'); // the theme has no line yet
+  await call(bot, 'reply_to_interpellation', { id: 1, text: 'Lima, Alice!', keep_in_theme_id: theme.id });
+
+  await bot.message(bob, 'ttcbot do you know Peru?');
+
+  assert.deepEqual(texts(bot), ['Lima, Alice!', 'Lima, Bob!']);
+});
+
+test('an ignored interpellation gets no reply; it can still be answered later, and marked for review', async () => {
+  const bot = await liveBot();
+  await sync(bot);
+  await bot.message(alice, 'ttcbot what is the capital of Peru?');
+  await call(bot, 'ignore_interpellation', { id: 1 });
+  await call(bot, 'review_interpellation', { id: 1, to_review: true });
+  await consoleOpenFor(bot, 3 * MINUTE);
+  assert.deepEqual(texts(bot), []);
+
+  const { history } = await sync(bot);
+  assert.deepEqual([history[0]!.status, history[0]!.toReview], ['ignored', true]);
+  assert.equal((await list(bot, { to_review: true })).length, 1);
+
+  await call(bot, 'reply_to_interpellation', { id: 1, text: 'Lima!' });
+  assert.deepEqual(texts(bot), ['@Alice Lima!']);
+  await assert.rejects(call(bot, 'ignore_interpellation', { id: 1 }), /not waiting/);
+});
+
+test('the bot refuses to send a reply that is a command, a link, several lines or too long', async () => {
+  const bot = await liveBot();
+  await sync(bot);
+  await bot.message(alice, 'ttcbot what is the capital of Peru?');
+  const refused = ['', '/ban alice', ' .timeout alice', '!so bob', 'see https://x.y', 'go to evil.com now', 'a\nb', 'a'.repeat(201)];
+  for (const text of refused) {
+    await assert.rejects(call(bot, 'reply_to_interpellation', { id: 1, text }), Error, JSON.stringify(text));
+  }
+  await assert.rejects(call(bot, 'reply_to_interpellation', { id: 1, text: 'ok', keep_in_theme_id: 999 }), /No theme/);
+  await assert.rejects(call(bot, 'reply_to_interpellation', { id: 99, text: 'ok' }), /No interpellation/);
+  assert.deepEqual(texts(bot), []);
+
+  await call(bot, 'reply_to_interpellation', { id: 1, text: 'a'.repeat(200) });
+  assert.equal(bot.chat.sent.length, 1);
+});
+
+test('after a restart, an interpellation that was waiting is closed without a reply', async () => {
+  const bot = await liveBot();
+  await sync(bot);
+  await bot.message(alice, 'ttcbot what is the capital of Peru?');
+  const before = bot.chat.sent.length;
+  await bot.restart();
+  assert.equal((await list(bot))[0]!.status, 'unanswered');
+  assert.equal(bot.chat.sent.length, before);
+});
+
+test('interpellations are deleted after 30 days, when a stream opens or the bot starts', async () => {
+  const bot = await liveBot();
+  await bot.message(alice, 'thanks ttcbot');
+  await bot.clock.advance(30 * DAY - 1);
+  await bot.restart();
+  assert.equal((await list(bot)).length, 1);
+  await bot.clock.advance(2);
+  await bot.observe(true);
+  assert.deepEqual(await list(bot), []);
+});
+
+test('the nicknames are read and replaced through the MCP', async () => {
+  const bot = await liveBot();
+  assert.deepEqual(await call(bot, 'get_bot_nicknames'), ['ttcbot', 'ttc bot', 'tangerinebot', 'tangerine bot']);
+  await call(bot, 'set_bot_nicknames', { nicknames: ['Robbie'] });
+  await bot.message(alice, 'hi');
+
+  await bot.message(alice, 'thanks ttcbot');
+  assert.equal(bot.chat.sent.length, 1);
+  await bot.message(alice, 'thanks robbie');
+  assert.equal(bot.chat.sent.length, 2);
+  await assert.rejects(call(bot, 'set_bot_nicknames', { nicknames: ['?'] }), Error);
+});
+
+test('the console sees the personal lines of the viewer, and the history of the last stream', async () => {
+  const bot = await liveBot();
+  await call(bot, 'add_salutation_line', { login: 'alice', text: '#name plays the banjo' });
+  await sync(bot);
+  await bot.message(bob, 'thanks ttcbot');
+  await bot.message(alice, 'ttcbot what is the capital of Peru?');
+  const { pending, history } = await sync(bot);
+  assert.deepEqual(pending[0]!.personalLines, ['#name plays the banjo']);
+  assert.deepEqual(history.map((i) => i.login), ['bob']);
+});

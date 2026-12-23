@@ -88,7 +88,7 @@ test('query_sql works over a read-only connection to the database file', async (
     db.close();
   });
   const clock = new FakeClock(Date.parse('2026-01-05T20:00:00Z'));
-  const core = await startCore({ clock, chat: new FakeChat(clock), discord: new FakeDiscord(clock), db, readOnlyDb });
+  const core = await startCore({ clock, chat: new FakeChat(clock), discord: new FakeDiscord(clock), db, readOnlyDb, botLogin: 'thetangerinebot' });
 
   const result = (await core.callTool('query_sql', { sql: "SELECT login FROM ignored_bots WHERE login = 'nightbot'" })) as {
     rows: unknown[];
