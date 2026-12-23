@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bearerMatches } from '../src/adapters/mcpServer.ts';
+import { bearerMatches } from '../../src/adapters/mcpServer.ts';
 
 const token = 'k'.repeat(40);
 

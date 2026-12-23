@@ -4,11 +4,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ToolError, ToolResultWithImages } from '../src/core/feature.ts';
-import { importCities } from '../src/features/geocoding.ts';
-import { startTestCore, type TestBot } from './support/harness.ts';
+import { ToolError, ToolResultWithImages } from '../../src/core/feature.ts';
+import { importCities } from '../../src/features/geocoding.ts';
+import { startTestCore, type TestBot } from '../support/harness.ts';
 
-const SAMPLE = fileURLToPath(new URL('./fixtures/worldcities-sample.csv', import.meta.url));
+const SAMPLE = fileURLToPath(new URL('../fixtures/worldcities-sample.csv', import.meta.url));
 
 interface Cell {
   latitude: number;

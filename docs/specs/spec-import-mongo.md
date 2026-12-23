@@ -1,5 +1,7 @@
 # Spec : import de l'archive Mongo de l'ancien bot
 
+> Import à usage unique, déjà fait. Le script est gardé dans `archive/import-mongo/`, sans ses tests ni sa commande npm.
+
 ## Problem Statement
 
 Le bot de The Tangerine Club démarre sur une base vide, alors que l'ancien bot TheTangerineBot a accumulé pendant des années les localisations déclarées par les viewers et les lignes de salutation personnelles écrites pour eux. Le propriétaire a retrouvé une archive `mongodump` de cette base, mais rien ne permet de la reprendre : l'archive identifie les viewers par leur login, alors que le bot les identifie par leur identifiant Twitch, et le format comme le vocabulaire des variables de salutation diffèrent. Sans import, les viewers fidèles ne sont plus salués avec leur ligne personnelle et doivent redéclarer leur localisation.

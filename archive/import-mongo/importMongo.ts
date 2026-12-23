@@ -2,18 +2,18 @@
  * One-off command: imports the mongodump archive of the old bot into a new
  * bot database (see importMongo). The mapping file maps the logins of the
  * archive to Twitch ids.
- * Usage: npm run import-mongo -- <archive> <correspondance.csv>
+ * Usage: node --env-file-if-exists=.env archive/import-mongo/importMongo.ts <archive> <correspondance.csv>
  */
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
-import { channelOf, DEFAULT_DATABASE_PATH } from './config.ts';
-import { migrate } from './core/migrations.ts';
-import { features } from './features/index.ts';
-import { ArchiveError } from './adapters/mongoArchive.ts';
-import { ImportRefused, importMongo } from './features/mongoImport.ts';
+import { channelOf, DEFAULT_DATABASE_PATH } from '../../src/config.ts';
+import { migrate } from '../../src/core/migrations.ts';
+import { features } from '../../src/features/index.ts';
+import { ArchiveError } from './mongoArchive.ts';
+import { ImportRefused, importMongo } from './mongoImport.ts';
 
-const USAGE = 'Usage: npm run import-mongo -- <archive> <correspondance.csv>';
+const USAGE = 'Usage: node --env-file-if-exists=.env archive/import-mongo/importMongo.ts <archive> <correspondance.csv>';
 
 const [archivePath, mappingPath] = process.argv.slice(2);
 if (!archivePath || !mappingPath) {

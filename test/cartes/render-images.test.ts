@@ -6,11 +6,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
-import { importCities } from '../src/features/geocoding.ts';
-import { startTestCore } from './support/harness.ts';
+import { importCities } from '../../src/features/geocoding.ts';
+import { startTestCore } from '../support/harness.ts';
 
-const SAMPLE = fileURLToPath(new URL('./fixtures/worldcities-sample.csv', import.meta.url));
-const COMMAND = fileURLToPath(new URL('../src/renderImages.ts', import.meta.url));
+const SAMPLE = fileURLToPath(new URL('../fixtures/worldcities-sample.csv', import.meta.url));
+const COMMAND = fileURLToPath(new URL('../../src/renderImages.ts', import.meta.url));
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const ALL_VIEWS = ['world', 'europe', 'north_america', 'south_america', 'countries'];
 

@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import { startCore } from '../src/core/core.ts';
-import { FakeChat, FakeClock, FakeDiscord, startTestCore } from './support/harness.ts';
+import { startCore } from '../../src/core/core.ts';
+import { FakeChat, FakeClock, FakeDiscord, startTestCore } from '../support/harness.ts';
 
 const COUNT_TO_5000 = `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
   SELECT i FROM n`;

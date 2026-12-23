@@ -9,10 +9,11 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/main.ts",
     "import-cities": "node --env-file-if-exists=.env src/importCities.ts",
-    "import-mongo": "node --env-file-if-exists=.env src/importMongo.ts",
     "render-images": "node --env-file-if-exists=.env src/renderImages.ts",
     "console": "node --env-file-if-exists=.env src/console/main.ts",
-    "test": "node --test \"test/**/*.test.ts\"",
+    "test": "node --test --test-concurrency=2 \"test/*.test.ts\"",
+    "test:mcp": "node --test --test-concurrency=2 \"test/mcp/*.test.ts\"",
+    "test:cartes": "node --test --test-concurrency=1 \"test/cartes/*.test.ts\"",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

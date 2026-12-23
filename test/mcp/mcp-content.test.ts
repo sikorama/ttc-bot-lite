@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toolContent } from '../src/adapters/mcpServer.ts';
-import { ToolResultWithImages } from '../src/core/feature.ts';
+import { toolContent } from '../../src/adapters/mcpServer.ts';
+import { ToolResultWithImages } from '../../src/core/feature.ts';
 
 test('a tool result without images is sent as one JSON text block, as before', () => {
   assert.deepEqual(toolContent({ rows: [{ n: 1 }] }), [

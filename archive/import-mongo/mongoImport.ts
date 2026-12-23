@@ -5,10 +5,10 @@
  */
 import { readFileSync } from 'node:fs';
 import type Database from 'better-sqlite3';
-import { readArchive, type BsonDocument, type BsonValue } from '../adapters/mongoArchive.ts';
-import { parseCsv } from '../adapters/csv.ts';
-import { setLocalisation, typedPlace } from './localisations.ts';
-import { normalizeLogin } from './viewers.ts';
+import { readArchive, type BsonDocument, type BsonValue } from './mongoArchive.ts';
+import { parseCsv } from '../../src/adapters/csv.ts';
+import { setLocalisation, typedPlace } from '../../src/features/localisations.ts';
+import { normalizeLogin } from '../../src/features/viewers.ts';
 
 export interface MongoImportOptions {
   /** Login of the channel served, lower case: the lines of the old bot for this channel are kept. */

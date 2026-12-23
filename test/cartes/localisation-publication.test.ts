@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { ToolError, ToolResultWithImages } from '../src/core/feature.ts';
-import { importCities } from '../src/features/geocoding.ts';
-import { VIEW_NAMES } from '../src/features/localisationImages/views.ts';
-import { startTestCore } from './support/harness.ts';
+import { ToolError, ToolResultWithImages } from '../../src/core/feature.ts';
+import { importCities } from '../../src/features/geocoding.ts';
+import { VIEW_NAMES } from '../../src/features/localisationImages/views.ts';
+import { startTestCore } from '../support/harness.ts';
 
-const SAMPLE = fileURLToPath(new URL('./fixtures/worldcities-sample.csv', import.meta.url));
+const SAMPLE = fileURLToPath(new URL('../fixtures/worldcities-sample.csv', import.meta.url));
 
 async function botWithViewers() {
   const bot = await startTestCore();
