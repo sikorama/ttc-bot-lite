@@ -46,6 +46,10 @@ _Avoid_ : greet, greeting, welcome
 Texte modèle d'une salutation, soit personnel (propre à un viewer), soit de scénario (le temps d'un scénario temporaire), soit de langue (choisi d'après le pays de sa localisation).
 _Avoid_ : greet message, template
 
+**Plage horaire** :
+Heures locales du viewer pendant lesquelles une ligne de salutation peut servir ; une ligne sans plage est dite neutre et sert à toute heure.
+_Avoid_ : créneau, moment, période
+
 **Shoutout** :
 Message du bot qui recommande la chaîne d'un autre streamer, déclenché par le `!so` d'un mod ou par un raid.
 _Avoid_ : SO, promo
