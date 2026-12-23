@@ -2,7 +2,7 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { BotRefusal, type BotClient } from '../src/console/botClient.ts';
+import { BotRefusal, mcpBotClient, type BotClient } from '../src/console/botClient.ts';
 import { startConsole } from '../src/console/server.ts';
 
 const STATE = { now: '2026-12-23T20:00:00.000Z', live: true, scenario: 'comeback', pending: [], history: [] };
@@ -20,7 +20,7 @@ class FakeBot implements BotClient {
   }
 }
 
-async function openConsole(t: TestContext, bot = new FakeBot()) {
+async function openConsole<B extends BotClient = FakeBot>(t: TestContext, bot: B = new FakeBot() as unknown as B) {
   const server = await startConsole({ bot, port: 0, syncEveryMs: 20, log: () => {} });
   t.after(() => server.close());
   const { port } = server.address() as AddressInfo;
@@ -56,7 +56,7 @@ async function openPage(url: string) {
   let buffer = '';
   return {
     close: () => abort.abort(),
-    async next(): Promise<{ connected: boolean; error?: string; state?: typeof STATE }> {
+    async next(): Promise<{ connected: boolean; reason?: string; state?: typeof STATE }> {
       for (;;) {
         const end = buffer.indexOf('\n\n');
         if (end >= 0) {
@@ -171,5 +171,84 @@ test('a malformed request is refused', async (t) => {
   assert.equal((await request(port, { method: 'POST', path: '/api/reply', headers }, '{')).status, 400);
   assert.equal((await request(port, { method: 'POST', path: '/api/reply', headers }, 'null')).status, 400);
   assert.equal((await post(url, '/api/nope', {})).status, 404);
+  assert.equal(bot.calls.length, 0);
+});
+
+/** An MCP server of which only the HTTP answer matters. */
+async function fakeMcp(t: TestContext, handler: http.RequestListener): Promise<BotClient> {
+  const server = http.createServer(handler);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const { port } = server.address() as AddressInfo;
+  return mcpBotClient({ url: `http://127.0.0.1:${port}/mcp`, token: 'x', timeoutMs: 50 });
+}
+
+test('the page is told why the bot does not answer: token, version or tunnel', async (t) => {
+  const outdated = new FakeBot();
+  outdated.answer = () => {
+    throw new BotRefusal('Unknown tool: sync_console');
+  };
+  const cases: [string, BotClient][] = [
+    ['token', await fakeMcp(t, (_req, res) => res.writeHead(401).end())],
+    ['unreachable', await fakeMcp(t, (_req, res) => res.writeHead(500).end())],
+    ['refused', outdated],
+  ];
+  for (const [reason, bot] of cases) {
+    const page = await openPage((await openConsole(t, bot)).url);
+    const event = await page.next();
+    assert.deepEqual([event.connected, event.reason], [false, reason]);
+    page.close();
+  }
+});
+
+test('a tunnel that hangs at any step of the connection does not freeze the console', async (t) => {
+  const bot = await fakeMcp(t, async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const message = JSON.parse(body) as { id?: number; method: string };
+    if (message.method !== 'initialize') return; // hangs right after the first exchange
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: message.id,
+        result: { protocolVersion: '2025-06-18', capabilities: {}, serverInfo: { name: 'x', version: '1' } },
+      }),
+    );
+  });
+  const page = await openPage((await openConsole(t, bot)).url);
+  assert.equal((await page.next()).connected, false);
+  assert.equal((await page.next()).connected, false);
+  page.close();
+});
+
+test('an action during a synchronization is followed by a fresh one, without waiting for the next', async (t) => {
+  const bot = new FakeBot();
+  const releases: (() => void)[] = [];
+  bot.answer = (name) =>
+    name === 'sync_console' ? new Promise((resolve) => releases.push(() => resolve(STATE))) : { ok: true };
+  const server = await startConsole({ bot, port: 0, syncEveryMs: 60_000, log: () => {} });
+  t.after(() => server.close());
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const page = await openPage(url);
+  await wait(20);
+
+  await post(url, '/api/ignore', { id: 1 });
+  releases[0]!();
+  await page.next();
+  await wait(20);
+
+  assert.equal(bot.count('sync_console'), 2);
+  releases[1]!();
+  page.close();
+});
+
+test('another site cannot keep the console open with a plain request', async (t) => {
+  const { bot, port } = await openConsole(t);
+  const headers = { 'Sec-Fetch-Site': 'cross-site' };
+  assert.equal((await request(port, { path: '/api/events', headers })).status, 403);
+  assert.equal((await request(port, { path: '/', headers })).status, 200, 'following a link to the page is fine');
   assert.equal(bot.calls.length, 0);
 });

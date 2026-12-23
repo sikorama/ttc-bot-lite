@@ -1,10 +1,13 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { StreamableHTTPClientTransport, StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 /** The bot understood the call and refused it; the message says why. */
 export class BotRefusal extends Error {}
 
-/** The bot, as the console sees it: tools called by name. Any error but a BotRefusal means it is out of reach. */
+/** The bot does not accept the console's token. */
+export class BotTokenError extends Error {}
+
+/** The bot, as the console sees it: tools called by name. Any other error than the two above means it is out of reach. */
 export interface BotClient {
   call(name: string, args?: Record<string, unknown>): Promise<unknown>;
 }
@@ -12,7 +15,8 @@ export interface BotClient {
 const CALL_TIMEOUT_MS = 8_000;
 
 /** The bot through its MCP server, usually behind the SSH tunnel. Connects at the first call, and again after a failure. */
-export function mcpBotClient(options: { url: string; token: string }): BotClient {
+export function mcpBotClient(options: { url: string; token: string; timeoutMs?: number }): BotClient {
+  const { timeoutMs = CALL_TIMEOUT_MS } = options;
   let connecting: Promise<Client> | undefined;
 
   async function connect(): Promise<Client> {
@@ -20,8 +24,17 @@ export function mcpBotClient(options: { url: string; token: string }): BotClient
     const transport = new StreamableHTTPClientTransport(new URL(options.url), {
       requestInit: { headers: { Authorization: `Bearer ${options.token}` } },
     });
-    await client.connect(transport, { timeout: CALL_TIMEOUT_MS });
+    await client.connect(transport);
     return client;
+  }
+
+  /** The SDK's own timeouts leave out the last step of the connection, hence one over the whole exchange. */
+  function withTimeout<T>(exchange: Promise<T>): Promise<T> {
+    let timer: NodeJS.Timeout;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`no answer within ${timeoutMs} ms`)), timeoutMs);
+    });
+    return Promise.race([exchange, timeout]).finally(() => clearTimeout(timer));
   }
 
   return {
@@ -29,10 +42,11 @@ export function mcpBotClient(options: { url: string; token: string }): BotClient
       let result;
       try {
         connecting ??= connect();
-        const client = await connecting;
-        result = await client.callTool({ name, arguments: args }, undefined, { timeout: CALL_TIMEOUT_MS });
+        const connected = connecting;
+        result = await withTimeout(connected.then((client) => client.callTool({ name, arguments: args })));
       } catch (error) {
         connecting = undefined;
+        if (error instanceof StreamableHTTPError && error.code === 401) throw new BotTokenError('MCP token refused');
         throw error;
       }
       const [content] = result.content as { type: string; text?: string }[];

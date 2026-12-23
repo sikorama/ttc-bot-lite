@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { BotRefusal, type BotClient } from './botClient.ts';
+import { BotRefusal, BotTokenError, type BotClient } from './botClient.ts';
 
 /** Only loopback: the console is for the owner, on their own machine. */
 export const CONSOLE_HOST = '127.0.0.1';
@@ -17,7 +17,15 @@ export interface ConsoleOptions {
 }
 
 /** What the page receives: the state given by the bot, or why there is none. */
-type ConsoleEvent = { connected: true; state: unknown } | { connected: false; error: string };
+type ConsoleEvent = { connected: true; state: unknown } | { connected: false; reason: Failure; error: string };
+
+/** token: MCP_TOKEN is not the bot's; refused: the bot does not know the console (older version); unreachable: tunnel or bot down. */
+type Failure = 'token' | 'refused' | 'unreachable';
+
+function failureOf(error: unknown): Failure {
+  if (error instanceof BotTokenError) return 'token';
+  return error instanceof BotRefusal ? 'refused' : 'unreachable';
+}
 
 class RequestError extends Error {
   readonly status: number;
@@ -64,6 +72,9 @@ function checkSource(req: http.IncomingMessage, port: number): void {
   if (!host || !hosts.includes(host) || (origin !== undefined && origin !== `http://${host}`)) {
     throw new RequestError(403, 'Forbidden');
   }
+  // An image or a script of another site sends no Origin; browsers say so here.
+  const site = req.headers['sec-fetch-site'];
+  if (req.url?.startsWith('/api/') && site !== undefined && site !== 'same-origin') throw new RequestError(403, 'Forbidden');
 }
 
 async function readJson(req: http.IncomingMessage): Promise<Record<string, unknown>> {
@@ -100,27 +111,32 @@ export function startConsole(options: ConsoleOptions): Promise<http.Server> {
   const pages = new Set<http.ServerResponse>();
   let timer: NodeJS.Timeout | undefined;
   let syncing = false;
+  let syncAgain = false;
   let connected: boolean | undefined;
 
   async function readState(): Promise<ConsoleEvent> {
     try {
       return { connected: true, state: await bot.call('sync_console') };
     } catch (error) {
-      return { connected: false, error: (error as Error).message };
+      return { connected: false, reason: failureOf(error), error: (error as Error).message };
     }
   }
 
-  /** Synchronizes, tells every page, and plans the next time while there are pages. */
+  /** Synchronizes, tells every page, and plans the next time while there are pages. Asked during a synchronization, starts another after it. */
   async function sync(): Promise<void> {
-    if (syncing) return;
+    if (syncing) {
+      syncAgain = true;
+      return;
+    }
     syncing = true;
+    syncAgain = false;
     clearTimeout(timer);
     const event = await readState();
     syncing = false;
     if (event.connected !== connected) log(event.connected ? 'Bot: connected' : `Bot: out of reach (${event.error})`);
     connected = event.connected;
     for (const page of pages) page.write(`data: ${JSON.stringify(event)}\n\n`);
-    if (pages.size > 0) timer = setTimeout(() => void sync(), syncEveryMs);
+    if (pages.size > 0) timer = setTimeout(() => void sync(), syncAgain ? 0 : syncEveryMs);
   }
 
   function openEvents(res: http.ServerResponse): void {

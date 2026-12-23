@@ -51,7 +51,7 @@ La console est une page web, sur la machine du propriétaire, qui montre les mes
 npm run console
 ```
 
-puis ouvrir <http://127.0.0.1:8788> (`CONSOLE_PORT` pour changer de port, `MCP_PORT` pour celui du tunnel). Tant que la page est ouverte, une question dont le bot ne reconnaît pas le thème attend une réponse pendant 2 minutes avant la réponse automatique ; page fermée, le bot répond seul, tout de suite.
+puis ouvrir <http://127.0.0.1:8788> (`CONSOLE_PORT` pour changer de port, `MCP_PORT` pour celui du tunnel). Tant que la page est ouverte, une interpellation dont le bot ne reconnaît pas le thème attend une réponse pendant 2 minutes avant la réponse automatique ; page fermée, le bot répond seul, tout de suite.
 
 ## Importer les villes (géocodage de `!from`)
 

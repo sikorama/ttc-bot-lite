@@ -4,6 +4,12 @@
 const MAX_LENGTH = 200;
 const STATUS_LABELS = { answered: 'répondu', ignored: 'ignoré', unanswered: 'sans réponse' };
 
+const FAILURES = {
+  token: 'Jeton refusé par le bot : MCP_TOKEN du .env doit être celui du bot',
+  refused: 'Le bot ne connaît pas la console : il faut le mettre à jour',
+  unreachable: 'Bot injoignable : vérifie le tunnel SSH',
+};
+
 const byId = (id) => document.getElementById(id);
 
 /** Creates an element with properties and children. */
@@ -17,6 +23,8 @@ function el(tag, props = {}, ...children) {
 let clockOffset = 0;
 let themes = [];
 let themesKey = '';
+/** What is being typed, by interpellation id: it outlives the card, which is rebuilt when the wait ends. */
+const drafts = new Map();
 
 async function send(path, body) {
   const response = await fetch(path, {
@@ -59,7 +67,7 @@ function fillThemes(select) {
 
 /** The fields to write a reply to an interpellation. */
 function composer(card, interpellation) {
-  const input = el('textarea', { placeholder: `Répondre à ${interpellation.displayName} (en anglais)` });
+  const input = el('textarea', { value: drafts.get(interpellation.id) ?? '', placeholder: `Répondre à ${interpellation.displayName} (en anglais)` });
   input.setAttribute('aria-label', `Réponse à ${interpellation.displayName}`);
   const count = el('span', { className: 'count' });
   const select = el('select', { className: 'themes' });
@@ -79,7 +87,10 @@ function composer(card, interpellation) {
     const keep = select.value ? { keepInThemeId: Number(select.value) } : {};
     return act(card, '/api/reply', { id: interpellation.id, text, ...keep });
   };
-  input.addEventListener('input', refresh);
+  input.addEventListener('input', () => {
+    drafts.set(interpellation.id, input.value);
+    refresh();
+  });
   select.addEventListener('change', refresh);
   submit.addEventListener('click', reply);
   input.addEventListener('keydown', (event) => {
@@ -135,7 +146,7 @@ function historyCard(interpellation) {
   else {
     const { node, actions, count } = composer(card, interpellation);
     actions.append(count);
-    card.append(el('details', {}, el('summary', { textContent: 'Répondre maintenant' }), node));
+    card.append(el('details', { open: Boolean(drafts.get(interpellation.id)) }, el('summary', { textContent: 'Répondre maintenant' }), node));
   }
   card.append(
     el('div', { className: 'actions' }, review),
@@ -166,6 +177,7 @@ function showCards(list, interpellations, build) {
 }
 
 function setStatus(text, bad) {
+  document.body.classList.toggle('stale', bad);
   byId('status').textContent = text;
   byId('status').classList.toggle('bad', bad);
 }
@@ -204,6 +216,6 @@ const events = new EventSource('/api/events');
 events.onmessage = (message) => {
   const event = JSON.parse(message.data);
   if (event.connected) showState(event.state);
-  else setStatus(`Bot injoignable : vérifie le tunnel SSH (${event.error})`, true);
+  else setStatus(`${FAILURES[event.reason]} (${event.error})`, true);
 };
 events.onerror = () => setStatus('Console arrêtée : relance « npm run console »', true);
