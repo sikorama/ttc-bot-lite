@@ -34,13 +34,19 @@ interface PageEvent {
 /** A console whose bot has `pending` interpellations, and whose generator is `generate`. */
 async function openConsole(
   t: TestContext,
-  options: { pending: object[]; generate: (request: GenerationRequest) => Promise<string[]>; files?: Record<string, string> },
+  options: {
+    pending: object[];
+    generate: (request: GenerationRequest) => Promise<string[]>;
+    files?: Record<string, string>;
+    history?: object[];
+    random?: () => number;
+  },
 ) {
   const contextDir = mkdtempSync(join(tmpdir(), 'ttc-console-'));
   t.after(() => rmSync(contextDir, { recursive: true, force: true }));
   for (const [name, text] of Object.entries(options.files ?? {})) writeFileSync(join(contextDir, name), text);
   const scenarios = [{ name: 'comeback', active: true, themes: [{ name: 'default', lines: [{ text: 'So happy to be back #name!' }] }] }];
-  const state = { now: '2026-12-23T21:30:00.000Z', scenario: 'comeback', scenarios, pending: options.pending, history: [] };
+  const state = { now: '2026-12-23T21:30:00.000Z', scenario: 'comeback', scenarios, pending: options.pending, history: options.history ?? [] };
   const requests: GenerationRequest[] = [];
   const server = await startConsole({
     bot: { call: async () => state },
@@ -50,6 +56,7 @@ async function openConsole(
     proposals: {
       contextDir,
       timeoutMs: 100,
+      ...(options.random && { random: options.random }),
       generate: (request) => {
         requests.push(request);
         return options.generate(request);
@@ -114,6 +121,21 @@ test('the instructions carry the notes of the owner and the active songs, withou
   assert.match(system, /^Hallelujah - Leonard Cohen$/m);
   assert.match(system, /^Always For You - The Tangerine Club$/m);
   for (const left of ['how to fill', 'Requests are free', 'Choice', 'Old Song']) assert.ok(!system.includes(left), left);
+});
+
+test('a running joke is welcome about one time in four', async (t) => {
+  for (const [drawn, welcome] of [[0.24, true], [0.25, false]] as const) {
+    const { requests, until } = await openConsole(t, { pending: [bob], random: () => drawn, generate: async () => ['a', 'b'] });
+    await until(ready(2));
+    assert.equal(JSON.parse(requests[0]!.input).running_joke, welcome);
+  }
+});
+
+test('the last replies sent are given, most recent first, so that they are not repeated', async (t) => {
+  const history = [{ reply: null }, ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ reply: `reply ${n}` }))];
+  const { requests, until } = await openConsole(t, { pending: [bob], history, generate: async () => ['a', 'b'] });
+  await until(ready(2));
+  assert.deepEqual(JSON.parse(requests[0]!.input).recent_replies, [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `reply ${n}`));
 });
 
 test('proposals are asked one at a time', async (t) => {

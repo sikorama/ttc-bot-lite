@@ -1,8 +1,11 @@
+import type { Random } from '../features/random.ts';
 import { MODELS, type Generate, type Model } from './claude.ts';
 import { promptInput, systemPrompt, type BotState } from './prompt.ts';
 
 const PROPOSALS_PER_INTERPELLATION = 2;
 const TIMEOUT_MS = 20_000;
+/** Share of the requests in which a running joke of the channel is welcome: each is written alone, and cannot tell « rarely ». */
+const RUNNING_JOKE_SHARE = 0.25;
 
 export interface Proposals {
   status: 'waiting' | 'ready' | 'failed';
@@ -15,6 +18,7 @@ export interface ProposalSource {
   contextDir: string;
   /** Time given to `generate`, 20 seconds by default. */
   timeoutMs?: number;
+  random?: Random;
 }
 
 export interface ProposerOptions extends ProposalSource {
@@ -86,7 +90,7 @@ export class Proposer {
   }
 
   async #ask(id: number): Promise<Proposals> {
-    const { generate, contextDir, timeoutMs = TIMEOUT_MS, log } = this.#options;
+    const { generate, contextDir, timeoutMs = TIMEOUT_MS, random = Math.random, log } = this.#options;
     const abort = new AbortController();
     let timer: NodeJS.Timeout | undefined;
     // Settles on time whatever the generator does: a stuck one must not hold up the others.
@@ -102,7 +106,7 @@ export class Proposer {
       const request = {
         model: this.#model,
         system: systemPrompt(contextDir),
-        input: promptInput(state, interpellation),
+        input: promptInput(state, interpellation, random() < RUNNING_JOKE_SHARE),
         signal: abort.signal,
       };
       const texts = await Promise.race([generate(request), timeout]);
