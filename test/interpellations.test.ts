@@ -311,3 +311,36 @@ test('the console sees the personal lines of the viewer, and the history of the 
   assert.deepEqual(pending[0]!.personalLines, ['#name plays the banjo']);
   assert.deepEqual(history.map((i) => i.login), ['bob']);
 });
+
+test('a nickname with only emoticons is not addressed to the bot', async () => {
+  const bot = await liveBot();
+  await bot.message(alice, 'hi');
+  for (const text of ['ttcBot <3', 'ttcBot :D', 'ttcBot xD ttcBot']) await bot.message(alice, text);
+  assert.deepEqual(await list(bot), []);
+});
+
+test('neither a reply nor a line can become a chat command, whatever its variables give', async () => {
+  const bot = await liveBot();
+  await sync(bot);
+  await bot.message(alice, 'ttcbot what is the capital of Peru?');
+  const scenarios = (await call(bot, 'list_scenarios')) as { themes: { id: number }[] }[];
+  const themeId = scenarios[0]!.themes[0]!.id;
+  for (const text of ['\\ban bob', '#icon !so bob', '#ICON #icon /ban bob', 'a\nb']) {
+    await assert.rejects(call(bot, 'reply_to_interpellation', { id: 1, text }), Error, text);
+    await assert.rejects(call(bot, 'add_reply_line', { theme_id: themeId, text }), Error, text);
+  }
+  await assert.rejects(call(bot, 'reply_to_interpellation', { id: 1, text: 'see 1.2.3.4/x' }), /link/);
+  assert.deepEqual(texts(bot), []);
+});
+
+test('two waits that end together both get a default line, 5 seconds apart', async () => {
+  const bot = await liveBot();
+  await sync(bot);
+  await bot.message(alice, 'ttcbot what is the capital of Peru?');
+  await bot.clock.advance(3 * SECOND);
+  await bot.message(bob, 'ttcbot who won the match?');
+  await bot.clock.advance(3 * MINUTE);
+
+  assert.deepEqual((await list(bot)).map((i) => i.status), ['answered', 'answered']);
+  assert.equal(bot.chat.sent[1]!.at - bot.chat.sent[0]!.at, 5 * SECOND);
+});

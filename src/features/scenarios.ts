@@ -244,14 +244,27 @@ export function takeReplyLine(ctx: Context, theme: Theme): string | undefined {
   return line?.text;
 }
 
-/** Adds a line to a theme; a ToolError when the theme is unknown or the text empty. */
-export function addReplyLine(ctx: Context, themeId: unknown, text: unknown): ReplyLine {
+/**
+ * The text of a line, trimmed; a ToolError when it is empty, on several lines,
+ * or could be read as a chat command. #icon may give nothing, so it does not
+ * protect what follows it.
+ */
+export function replyLineText(value: unknown): string {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (text === '') throw new ToolError('text must be a non-empty string.');
+  if (/[\r\n]/.test(text)) throw new ToolError('text must be on a single line.');
+  if (/^(#icon|\s)*[/\\.!]/i.test(text)) throw new ToolError('text must not start with « / », « \\ », « . » or « ! ».');
+  return text;
+}
+
+/** Adds a line to a theme; a ToolError when the theme is unknown or the text refused (see replyLineText). */
+export function addReplyLine(ctx: Context, themeId: unknown, value: unknown): ReplyLine {
   themeById(ctx.db, themeId);
-  if (typeof text !== 'string' || text.trim() === '') throw new ToolError('text must be a non-empty string.');
+  const text = replyLineText(value);
   const { lastInsertRowid } = ctx.db
     .prepare('INSERT INTO reply_lines (theme_id, text, added_at) VALUES (?, ?, ?)')
-    .run(themeId, text.trim(), ctx.nowIso());
-  return { id: Number(lastInsertRowid), text: text.trim() };
+    .run(themeId, text, ctx.nowIso());
+  return { id: Number(lastInsertRowid), text };
 }
 
 /** The theme of that id; a ToolError when there is none. */

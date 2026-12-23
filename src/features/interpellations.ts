@@ -14,7 +14,7 @@ import {
   recordInterpellation,
   setToReview,
 } from './interpellationLog.ts';
-import { channelLink, personalLines, renderLine, startSalutationDelay } from './salutations.ts';
+import { personalLines, renderLineFor, startSalutationDelay } from './salutations.ts';
 import {
   activeScenario,
   addReplyLine,
@@ -22,6 +22,7 @@ import {
   listScenarios,
   normalizeWords,
   recognizedTheme,
+  replyLineText,
   takeReplyLine,
   themeById,
   type Theme,
@@ -50,10 +51,15 @@ function nicknames(db: Database.Database): string[] {
   return stored === undefined ? DEFAULT_NICKNAMES : (JSON.parse(stored) as string[]);
 }
 
+/** False for what is left of emoticons once normalized: « <3 » gives 3, « :D » gives d. */
+function hasRealWord(words: string): boolean {
+  return words.split(' ').some((word) => /\p{L}{2}/u.test(word) && word !== 'xd');
+}
+
 /**
  * The words of a message addressed to the bot, without the bot's names;
- * undefined when it is not addressed to it. A nickname alone does not count:
- * ttcBot is also an emote of the channel.
+ * undefined when it is not addressed to it. A nickname without another word
+ * does not count: ttcBot is also an emote of the channel.
  */
 function wordsToBot(text: string, botLogin: string, names: string[]): string | undefined {
   const original = normalizeWords(text);
@@ -64,7 +70,7 @@ function wordsToBot(text: string, botLogin: string, names: string[]): string | u
     while (words.includes(name)) words = words.replace(name, ' ');
   }
   if (words === original) return undefined;
-  if (words.trim() === '' && !original.includes(login)) return undefined;
+  if (!original.includes(login) && !hasRealWord(words)) return undefined;
   return words;
 }
 
@@ -92,19 +98,30 @@ async function sendReply(ctx: Context, id: number, viewerId: string, text: strin
   return true;
 }
 
-function render(text: string, viewer: Pick<ViewerIdentity, 'login' | 'displayName'>): string {
-  return renderLine(text, viewer.displayName, { twitch: channelLink(viewer.login) });
-}
-
 /** Replies with a line of the theme, within the limits of automatic replies. */
 async function replyFromTheme(ctx: Context, id: number, viewer: ViewerIdentity, theme: Theme | undefined): Promise<void> {
   if (!theme || !mayReply(ctx, viewer.id)) return;
   const line = takeReplyLine(ctx, theme);
-  if (line !== undefined) await sendReply(ctx, id, viewer.id, render(line, viewer), 'bot');
+  if (line !== undefined) await sendReply(ctx, id, viewer.id, renderLineFor(viewer, line), 'bot');
 }
 
-/** End of the wait for the owner: the default line is sent, unless the owner acted or the stream is over. */
+/** Calls onExpiry in `ms`. */
+function expireIn(ms: number, ctx: Context, id: number, viewer: ViewerIdentity): void {
+  ctx.clock.setTimeout(() => {
+    onExpiry(ctx, id, viewer).catch((err) => console.error('Reply failed:', err));
+  }, ms);
+}
+
+/**
+ * End of the wait for the owner: the default line is sent, unless the owner
+ * acted or the stream is over. Waits that end together are spaced out.
+ */
 async function onExpiry(ctx: Context, id: number, viewer: ViewerIdentity): Promise<void> {
+  const spacing = lastBotReplyAt(ctx.db) + REPLY_SPACING_MS - ctx.clock.now();
+  if (spacing > 0) {
+    expireIn(spacing, ctx, id, viewer);
+    return;
+  }
   if (!closePending(ctx.db, id, 'unanswered')) return;
   if (currentStream(ctx.db)) await replyFromTheme(ctx, id, viewer, defaultTheme(ctx));
 }
@@ -126,21 +143,16 @@ async function onMessage(event: ChatMessage, ctx: Context): Promise<void> {
     expiresAt: waits ? new Date(ctx.clock.now() + OWNER_WAIT_MS).toISOString() : null,
   });
   if (waits) {
-    ctx.clock.setTimeout(() => {
-      onExpiry(ctx, id, viewer).catch((err) => console.error('Reply failed:', err));
-    }, OWNER_WAIT_MS);
+    expireIn(OWNER_WAIT_MS, ctx, id, viewer);
     return;
   }
   await replyFromTheme(ctx, id, viewer, theme ?? defaultTheme(ctx));
 }
 
-/** Refuses what must never reach the chat, whoever wrote it. */
+/** Refuses a rendered reply that is too long or contains a link. */
 function checkReply(text: string): void {
-  if (text === '') throw new ToolError('text must be a non-empty string.');
-  if (/[\r\n]/.test(text)) throw new ToolError('The reply must be on a single line.');
   if (text.length > REPLY_MAX_LENGTH) throw new ToolError(`The reply must be at most ${REPLY_MAX_LENGTH} characters long.`);
-  if (/^[/.!]/.test(text)) throw new ToolError('The reply must not start with « / », « . » or « ! ».');
-  if (/:\/\/|[\p{L}\p{N}-]\.\p{L}{2,}/u.test(text)) throw new ToolError('The reply must not contain a link.');
+  if (/:\/\/|\d+(\.\d+){3}|[\p{L}\p{N}-]\.\p{L}{2,}/u.test(text)) throw new ToolError('The reply must not contain a link.');
 }
 
 /** The names of a viewer in a text, as a mention or not. */
@@ -212,8 +224,8 @@ export const interpellations: Feature = {
       async run(args, ctx) {
         const interpellation = interpellationById(ctx.db, args.id);
         const theme = args.keep_in_theme_id === undefined ? undefined : themeById(ctx.db, args.keep_in_theme_id);
-        const typed = typeof args.text === 'string' ? args.text.trim() : '';
-        const text = render(typed, interpellation);
+        const typed = replyLineText(args.text);
+        const text = renderLineFor(interpellation, typed);
         checkReply(text);
         const named = namesOf(interpellation).test(text);
         const reply = named ? text : `@${interpellation.displayName} ${text}`;

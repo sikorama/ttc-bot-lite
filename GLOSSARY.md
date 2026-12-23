@@ -43,7 +43,7 @@ Message du bot qui accueille un viewer, au plus une fois toutes les 8 heures par
 _Avoid_ : greet, greeting, welcome
 
 **Ligne de salutation** :
-Texte modèle d'une salutation, soit personnel (propre à un viewer), soit de langue (choisi d'après le pays de sa localisation).
+Texte modèle d'une salutation, soit personnel (propre à un viewer), soit de scénario (le temps d'un scénario temporaire), soit de langue (choisi d'après le pays de sa localisation).
 _Avoid_ : greet message, template
 
 **Shoutout** :
@@ -56,7 +56,7 @@ _Avoid_ : mention, question, ping
 
 **Réponse** :
 Message du bot qui répond à une interpellation, tiré d'une ligne de réponse ou envoyé depuis la console ; elle tient lieu de salutation si le viewer n'a pas encore été salué.
-_Avoid_ : reply, réplique
+_Avoid_ : réplique (en code : `reply`)
 
 **Scénario** :
 Ensemble nommé de thèmes et de lignes de salutation qui donne au bot son sujet du moment ; un scénario temporaire au plus est actif, jusqu'à sa date de fin, et le scénario permanent « base » sert le reste du temps.

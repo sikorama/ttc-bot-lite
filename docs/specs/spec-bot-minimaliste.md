@@ -14,6 +14,8 @@ Un bot Twitch minimaliste, pour la seule chaîne The Tangerine Club, en un seul 
 - il publie automatiquement sur Discord un compte rendu de stream après la fin de chaque stream ;
 - il se pilote par un serveur MCP embarqué (voir ADR 0001) : statistiques en SQL en lecture seule, interrupteurs, lignes de salutation, rédaction puis publication des remerciements et du classement mensuel.
 
+Les réponses aux viewers qui s'adressent au bot, leurs tables, leurs outils MCP et les lignes de salutation d'un scénario temporaire, qui passent avant celles de langue, sont décrits dans la spec des scénarios et de la console.
+
 ## User Stories
 
 ### Localisation
@@ -141,7 +143,7 @@ Un bot Twitch minimaliste, pour la seule chaîne The Tangerine Club, en un seul 
 - **`!closest`** : au plus 5 autres viewers localisés, dans un rayon de 500 km, triés par distance (haversine calculée en TypeScript). Les alias `!neighbour` et `!neighbor` de l'ancien bot font la même chose.
 - **Salutations** : délai de 8 h par viewer, compté à partir de la salutation effectivement envoyée ; une file envoie au plus un message toutes les 10 s ; pas de plage horaire. Les variables (`#name`, `#atname`, `#icon`, `#follow`, `#twitch`) sont remplacées au moment de l'envoi, `#atname` avant `#name` ; `#name` donne le nom sans `@` et `#atname` la mention, comme dans l'ancien bot ; `#twitch` donne le lien de la chaîne du viewer salué, ou du streamer d'un shoutout.
 - **Shoutouts** : `!so` accepte le login avec ou sans `@`.
-- **Interrupteurs** : salutations, salutations hors stream, shoutout `!so`, shoutout raid ; stockés en base, lisibles et modifiables par le MCP.
+- **Interrupteurs** : salutations, salutations hors stream, shoutout `!so`, shoutout raid, réponses automatiques ; stockés en base, lisibles et modifiables par le MCP.
 - **Outils MCP** (contrats fixes, sauf l'outil SQL) :
   - requête SQL en lecture seule (`query_sql`) : connexion SQLite ouverte en lecture seule, une seule instruction, nombre de lignes limité ;
   - lecture et bascule des interrupteurs (`get_switches`, `set_switch`) ;

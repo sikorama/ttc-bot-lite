@@ -147,6 +147,11 @@ function inSalutationDelay(ctx: Context, viewerId: string): boolean {
   return last !== undefined && ctx.clock.now() - last < SALUTATION_DELAY_MS;
 }
 
+/** Renders a line for the viewer it is addressed to. */
+export function renderLineFor(viewer: Pick<ViewerIdentity, 'login' | 'displayName'>, text: string): string {
+  return renderLine(text, viewer.displayName, { twitch: channelLink(viewer.login) });
+}
+
 function lastSalutationAt(db: Database.Database, viewerId: string): number | undefined {
   const at = db.prepare('SELECT sent_at FROM last_salutations WHERE viewer_id = ?').pluck().get(viewerId) as
     | string
@@ -171,7 +176,7 @@ export function startSalutationDelay(ctx: Context, viewerId: string): void {
 async function sendSalutation(viewer: ViewerIdentity, ctx: Context): Promise<void> {
   const line = salutationLine(ctx, viewer);
   if (line === undefined) return;
-  await ctx.chat.say(renderLine(line, viewer.displayName, { twitch: channelLink(viewer.login) }));
+  await ctx.chat.say(renderLineFor(viewer, line));
   startSalutationDelay(ctx, viewer.id);
 }
 
