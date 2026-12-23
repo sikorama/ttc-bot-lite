@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import type { ChatMessage, ViewerIdentity } from '../core/events.ts';
 import { ToolError, type Context, type Feature } from '../core/feature.ts';
 import { awaitsReply } from './interpellationLog.ts';
+import { localHour } from './localTime.ts';
 import { pickRandom, type Random } from './random.ts';
 import { scenarioSalutationLines } from './scenarios.ts';
 import { currentStream } from './streams.ts';
@@ -11,11 +12,13 @@ import { knownViewerId, normalizeLogin } from './viewers.ts';
 /** Minimum time between two salutations of the same viewer, from the one sent. */
 export const SALUTATION_DELAY_MS = 8 * 60 * 60_000;
 
-/** Country (ISO2, lower case) → language of its salutation lines; other countries get English. From the old bot. */
+/** Country (ISO2, lower case) → language of its salutation lines; other countries get English. */
 export const COUNTRY_LANGUAGES: Record<string, string> = {
   ar: 'es', at: 'de', au: 'en', be: 'fr', bo: 'es', br: 'pt', ch: 'en', cl: 'es', co: 'es',
-  cr: 'es', de: 'de', ec: 'es', es: 'es', fr: 'fr', gb: 'en', it: 'it', jp: 'ja', lu: 'fr',
-  mx: 'es', nl: 'nl', pl: 'pl', pt: 'pt', ru: 'ru', tr: 'tr', uy: 'es', ve: 'es',
+  cr: 'es', cu: 'es', de: 'de', do: 'es', ec: 'es', es: 'es', fr: 'fr', gb: 'en', gt: 'es',
+  hn: 'es', it: 'it', jp: 'ja', lu: 'fr', mc: 'fr', mx: 'es', ni: 'es', nl: 'nl', pa: 'es',
+  pe: 'es', pl: 'pl', pr: 'es', pt: 'pt', py: 'es', ru: 'ru', sv: 'es', tr: 'tr', uy: 'es',
+  ve: 'es',
 };
 
 /** Language lines inserted at installation, from the old bot. */
@@ -48,11 +51,99 @@ function sqlString(text: string): string {
   return `'${text.replaceAll("'", "''")}'`;
 }
 
+/**
+ * Language lines guaranteed by the migration salutations-002: text, then the
+ * local hours at which it may be used (from included, to excluded), if any.
+ * The texts from the old bot are kept to the letter, so that they match the
+ * lines its archive brought.
+ */
+const LINES_WITH_HOURS: Record<string, [text: string, from?: number, to?: number][]> = {
+  en: [
+    ['Good Morning! #atname #icon', 5, 12],
+    ['Good Afternoon!  #atname #icon', 12, 18],
+    ['Good Evening!  #atname #icon', 18, 3],
+  ],
+  fr: [
+    ['Bonjour #name! #icon', 5, 18],
+    ['Bon après midi #atname #icon', 12, 18],
+    ['Bonsoir #atname ! #icon', 18, 3],
+    ['Bien le bonsoir #name! #icon', 18, 3],
+  ],
+  pt: [
+    ['Bom dia #atname #icon', 5, 12],
+    ['boa tarde #atname #icon', 12, 18],
+    ['#icon Boa noite #atname !', 18, 3],
+  ],
+  es: [
+    ['Buenos días #atname #icon', 5, 12],
+    ['Buenas tardes #atname #icon', 12, 20],
+    ['Buenas noches #atname #icon', 20, 3],
+  ],
+  it: [
+    ['Buongiorno #atname #icon', 5, 17],
+    ['Buonasera #atname! #icon', 17, 3],
+  ],
+  de: [
+    ['Guten Morgen #atname #icon', 5, 11],
+    ['Guten Tag #atname #icon', 11, 18],
+    ['Guten Abend #atname #icon', 18, 3],
+  ],
+  ja: [
+    ['おはようございます #atname #icon', 5, 11],
+    ['こんにちは #atname #icon', 11, 18],
+    ['こんばんは #atname #icon', 18, 3],
+    ['やあ #atname #icon'],
+    ['ようこそ #atname #icon'],
+  ],
+  ru: [
+    ['Доброе утро #atname #icon', 5, 12],
+    ['Добрый день #atname #icon', 12, 18],
+    ['Добрый вечер #atname #icon', 18, 3],
+  ],
+  tr: [
+    ['Günaydın #atname #icon', 5, 12],
+    ['İyi günler #atname #icon', 12, 18],
+    ['İyi akşamlar #atname #icon', 18, 3],
+  ],
+  nl: [
+    ['Hoi #atname #icon'],
+    ['Welkom #atname #icon'],
+    ['Goedemorgen #atname #icon', 5, 12],
+    ['Goedemiddag #atname #icon', 12, 18],
+    ['Goedenavond #atname #icon', 18, 3],
+  ],
+  pl: [
+    ['Cześć #atname #icon'],
+    ['Witaj #atname #icon'],
+    ['Dzień dobry #atname #icon', 5, 18],
+    ['Dobry wieczór #atname #icon', 18, 3],
+  ],
+};
+
+/** Lines that stood for several times of the day, replaced by those above. */
+const REPLACED_LINES: [language: string, text: string][] = [
+  ['fr', 'Bonjour / Bonsoir #name #icon'],
+  ['es', 'Buenos días / Buenas tardes #name #icon'],
+];
+
+/** SQL that gives its hours to a language line, added if the database lacks it. */
+function guaranteeLine(language: string, text: string, from?: number, to?: number): string {
+  const same = `language = '${language}' AND text = ${sqlString(text)}`;
+  const [fromHour, toHour] = [from ?? 'NULL', to ?? 'NULL'];
+  return `UPDATE salutation_lines SET from_hour = ${fromHour}, to_hour = ${toHour} WHERE ${same};
+      INSERT INTO salutation_lines (language, text, from_hour, to_hour, added_at)
+        SELECT '${language}', ${sqlString(text)}, ${fromHour}, ${toHour}, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        WHERE NOT EXISTS (SELECT 1 FROM salutation_lines WHERE ${same});`;
+}
+
 interface SalutationLine {
   id: number;
   login: string | null;
   language: string | null;
   text: string;
+  /** Local hours of the viewer at which the line may be used, from included, to excluded; null for a neutral line. */
+  from_hour: number | null;
+  to_hour: number | null;
 }
 
 /**
@@ -66,30 +157,101 @@ export function personalLines(db: Database.Database, login: string): string[] {
     .all(normalizeLogin(login)) as string[];
 }
 
-function languageLines(db: Database.Database, language: string): string[] {
-  return db
-    .prepare('SELECT text FROM salutation_lines WHERE language = ? ORDER BY id')
-    .pluck()
-    .all(language) as string[];
+type HourRange = Pick<SalutationLine, 'from_hour' | 'to_hour'>;
+
+/** True if the line suits the viewer's local hour: a neutral line always does, one with hours needs a known hour. */
+function suitsHour({ from_hour, to_hour }: HourRange, hour: number | undefined): boolean {
+  if (from_hour === null || to_hour === null) return true;
+  if (hour === undefined) return false;
+  return from_hour < to_hour ? hour >= from_hour && hour < to_hour : hour >= from_hour || hour < to_hour;
+}
+
+/** The lines of a language that suit the hour: those with hours, and the neutral ones. */
+interface LanguageLines {
+  ofTheHour: string[];
+  neutral: string[];
+}
+
+function languageLines(db: Database.Database, language: string, hour: number | undefined): LanguageLines {
+  const lines = db
+    .prepare('SELECT text, from_hour, to_hour FROM salutation_lines WHERE language = ? ORDER BY id')
+    .all(language) as (HourRange & { text: string })[];
+  const suitable = lines.filter((l) => suitsHour(l, hour));
+  return {
+    ofTheHour: suitable.filter((l) => l.from_hour !== null).map((l) => l.text),
+    neutral: suitable.filter((l) => l.from_hour === null).map((l) => l.text),
+  };
+}
+
+/** A viewer's place, as far as salutations need it; undefined when their country is not known. */
+interface Place {
+  language: string | undefined;
+  /** Their local hour now; undefined when their city is not known. */
+  hour: number | undefined;
+}
+
+function placeOf(ctx: Context, viewerId: string): Place | undefined {
+  const row = ctx.db.prepare('SELECT iso2, latitude, longitude FROM localisations WHERE viewer_id = ?').get(viewerId) as
+    | { iso2: string | null; latitude: number | null; longitude: number | null }
+    | undefined;
+  if (!row?.iso2) return undefined;
+  const { latitude, longitude } = row;
+  return {
+    language: COUNTRY_LANGUAGES[row.iso2.toLowerCase()],
+    hour: latitude !== null && longitude !== null ? localHour(latitude, longitude, ctx.clock.now()) : undefined,
+  };
 }
 
 /**
- * The line a viewer is greeted with: a personal line if they have one, else a
- * line of the temporary scenario, else of their language, else in English.
+ * One of two groups of lines: the first with the probability `share`, the
+ * second otherwise; the one that has lines when the other is empty.
  */
-function salutationLine(ctx: Context, viewer: ViewerIdentity): string | undefined {
-  const { db } = ctx;
-  const personal = personalLines(db, viewer.login);
-  if (personal.length > 0) return pickRandom(personal);
-  const scenario = scenarioSalutationLines(ctx);
-  if (scenario.length > 0) return pickRandom(scenario);
-  const iso2 = db.prepare('SELECT iso2 FROM localisations WHERE viewer_id = ?').pluck().get(viewer.id) as
-    | string
-    | null
-    | undefined;
-  const language = iso2 ? COUNTRY_LANGUAGES[iso2.toLowerCase()] : undefined;
-  const local = language ? languageLines(db, language) : [];
-  return pickRandom(local.length > 0 ? local : languageLines(db, 'en'));
+function pickGroup(ctx: Context, first: string[], share: number, second: string[]): string[] {
+  if (first.length === 0) return second;
+  if (second.length === 0) return first;
+  return ctx.random() < share ? first : second;
+}
+
+/** The lines without the last one sent, unless there is no other. */
+function without(lines: string[], last: string | undefined): string[] {
+  const others = lines.filter((text) => text !== last);
+  return others.length > 0 ? others : lines;
+}
+
+/** Lines for a place: of its language if any suits the hour, else in English; lines of the hour half of the time. */
+function linesForPlace(ctx: Context, { language, hour }: Place, last: string | undefined): string[] {
+  const local = language ? languageLines(ctx.db, language, hour) : undefined;
+  const { ofTheHour, neutral } =
+    local && local.ofTheHour.length + local.neutral.length > 0 ? local : languageLines(ctx.db, 'en', hour);
+  const others = without([...ofTheHour, ...neutral], last);
+  return pickGroup(
+    ctx,
+    ofTheHour.filter((text) => others.includes(text)),
+    0.5,
+    neutral.filter((text) => others.includes(text)),
+  );
+}
+
+/** Share of the personal lines, for a viewer whose country is known; the rest goes to their language. From the old bot. */
+const PERSONAL_SHARE = 0.8;
+/** Share of the lines of the temporary scenario, for a viewer whose country is known. */
+const SCENARIO_SHARE = 0.5;
+
+/**
+ * The line a viewer is greeted with: a personal line if they have one, else a
+ * line of the temporary scenario, mixed with lines of their language when
+ * their country is known; else a line of their language, or neutral English.
+ * Not `last`, the line of the previous salutation, when there are others.
+ */
+function salutationLine(ctx: Context, viewer: ViewerIdentity, last: string | undefined): string | undefined {
+  const personal = personalLines(ctx.db, viewer.login);
+  const own = without(personal.length > 0 ? personal : scenarioSalutationLines(ctx), last);
+  const place = placeOf(ctx, viewer.id);
+  const ownShare = personal.length > 0 ? PERSONAL_SHARE : SCENARIO_SHARE;
+  let lines = own;
+  if (place) lines = pickGroup(ctx, own, ownShare, linesForPlace(ctx, place, last));
+  else if (own.length === 0) lines = linesForPlace(ctx, { language: undefined, hour: undefined }, last);
+  return pickRandom(lines, ctx.random);
 }
 
 /** Emoticons for #icon, from the old bot; the empty one is deliberate (#icon may give nothing). */
@@ -172,12 +334,13 @@ export function startSalutationDelay(ctx: Context, viewerId: string): void {
     .run(viewerId, ctx.nowIso());
 }
 
-/** Sends one salutation and starts the viewer's delay. */
-async function sendSalutation(viewer: ViewerIdentity, ctx: Context): Promise<void> {
-  const line = salutationLine(ctx, viewer);
-  if (line === undefined) return;
+/** Sends one salutation and starts the viewer's delay; gives the line sent, if any. */
+async function sendSalutation(viewer: ViewerIdentity, ctx: Context, last: string | undefined): Promise<string | undefined> {
+  const line = salutationLine(ctx, viewer, last);
+  if (line === undefined) return undefined;
   await ctx.chat.say(renderLineFor(viewer, line));
   startSalutationDelay(ctx, viewer.id);
+  return line;
 }
 
 /** Salutations waiting to be sent, at most one every SALUTATION_SPACING_MS. One per core. */
@@ -185,6 +348,8 @@ class SalutationQueue {
   readonly #ctx: Context;
   readonly #waiting: ViewerIdentity[] = [];
   #lastSentAt = -Infinity;
+  /** The line of the last salutation, forgotten at a restart. */
+  #lastLine: string | undefined;
   #busy = false;
 
   constructor(ctx: Context) {
@@ -218,7 +383,7 @@ class SalutationQueue {
         // Replied to while in the queue: that was their salutation, or it will be.
         if (inSalutationDelay(this.#ctx, viewer.id) || awaitsReply(this.#ctx, viewer.id)) continue;
         this.#lastSentAt = clock.now();
-        await sendSalutation(viewer, this.#ctx);
+        this.#lastLine = (await sendSalutation(viewer, this.#ctx, this.#lastLine)) ?? this.#lastLine;
       }
       this.#busy = false;
     } catch (err) {
@@ -257,6 +422,21 @@ function lineOwner(args: Record<string, unknown>): { login: string | null; langu
   throw new ToolError('Give login (personal line) or language (language line).');
 }
 
+/** The range of hours of a new line: both hours or none, on a language line only. */
+function hourRange(args: Record<string, unknown>, login: string | null): HourRange {
+  const { from_hour, to_hour } = args;
+  if (from_hour === undefined && to_hour === undefined) return { from_hour: null, to_hour: null };
+  if (from_hour === undefined || to_hour === undefined) throw new ToolError('Give both from_hour and to_hour, or none.');
+  if (login !== null) throw new ToolError('Only a language line can have hours.');
+  if (!isHour(from_hour) || !isHour(to_hour)) throw new ToolError('from_hour and to_hour must be integers from 0 to 23.');
+  if (from_hour === to_hour) throw new ToolError('from_hour and to_hour must be different.');
+  return { from_hour, to_hour };
+}
+
+function isHour(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 23;
+}
+
 const ownerProperties = {
   login: { type: 'string', description: 'Twitch login: a personal line of that viewer.' },
   language: { type: 'string', description: 'Language code (en, fr, de...): a language line.' },
@@ -289,6 +469,16 @@ export const salutations: Feature = {
         sent_at TEXT NOT NULL
       );`,
     },
+    {
+      id: 'salutations-002',
+      sql: `ALTER TABLE salutation_lines ADD COLUMN from_hour INTEGER;
+      ALTER TABLE salutation_lines ADD COLUMN to_hour INTEGER
+        CHECK ((from_hour IS NULL) = (to_hour IS NULL) AND (from_hour IS NULL OR language IS NOT NULL));
+      ${REPLACED_LINES.map(([language, text]) => `DELETE FROM salutation_lines WHERE language = '${language}' AND text = ${sqlString(text)};`).join('\n      ')}
+      ${Object.entries(LINES_WITH_HOURS)
+        .flatMap(([language, lines]) => lines.map(([text, from, to]) => guaranteeLine(language, text, from, to)))
+        .join('\n      ')}`,
+    },
   ],
   tools: {
     reset_salutation_delay: {
@@ -310,7 +500,7 @@ export const salutations: Feature = {
       inputSchema: { type: 'object', properties: ownerProperties },
       run(args, ctx) {
         const all = ctx.db
-          .prepare('SELECT id, login, language, text FROM salutation_lines ORDER BY id')
+          .prepare('SELECT id, login, language, text, from_hour, to_hour FROM salutation_lines ORDER BY id')
           .all() as SalutationLine[];
         if (args.login === undefined && args.language === undefined) return all;
         const owner = lineOwner(args);
@@ -323,7 +513,23 @@ export const salutations: Feature = {
         'time: #name (display name of the viewer, without @), #atname (mention of the viewer, @Name), #icon (random emoticon), #follow (random follow phrase), #twitch (link to the channel of the viewer, or of the streamer in a shoutout).',
       inputSchema: {
         type: 'object',
-        properties: { ...ownerProperties, text: { type: 'string' } },
+        properties: {
+          ...ownerProperties,
+          text: { type: 'string' },
+          from_hour: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 23,
+            description:
+              "Language line only, with to_hour: first local hour of the viewer at which the line may be used. Without hours, the line is neutral and used at any time.",
+          },
+          to_hour: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 23,
+            description: 'Local hour from which the line is no longer used; lower than from_hour to go past midnight (18 to 3).',
+          },
+        },
         required: ['text'],
       },
       run(args, ctx) {
@@ -331,10 +537,14 @@ export const salutations: Feature = {
         if (typeof args.text !== 'string' || args.text.trim() === '') {
           throw new ToolError('text must be a non-empty string.');
         }
+        const text = args.text.trim();
+        const hours = hourRange(args, owner.login);
         const { lastInsertRowid } = ctx.db
-          .prepare('INSERT INTO salutation_lines (login, language, text, added_at) VALUES (?, ?, ?, ?)')
-          .run(owner.login, owner.language, args.text.trim(), ctx.nowIso());
-        return { id: Number(lastInsertRowid), ...owner, text: args.text.trim() };
+          .prepare(
+            'INSERT INTO salutation_lines (login, language, text, from_hour, to_hour, added_at) VALUES (?, ?, ?, ?, ?, ?)',
+          )
+          .run(owner.login, owner.language, text, hours.from_hour, hours.to_hour, ctx.nowIso());
+        return { id: Number(lastInsertRowid), ...owner, text, ...hours };
       },
     },
     delete_salutation_line: {

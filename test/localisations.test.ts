@@ -325,8 +325,8 @@ test('importing the cities file again replaces the previous import', async () =>
 
   const count = importCities(bot.db, SAMPLE, bot.clock.now());
 
-  assert.equal(count, 19);
-  assert.deepEqual(await bot.sql('SELECT count(*) AS n FROM cities'), [{ n: 19 }]);
+  assert.equal(count, 24);
+  assert.deepEqual(await bot.sql('SELECT count(*) AS n FROM cities'), [{ n: 24 }]);
 });
 
 test('a lone name that is a country means the country, or its city of that name', async () => {

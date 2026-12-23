@@ -23,8 +23,8 @@ Le bot revient sur la chaîne après plusieurs mois d'absence. Les viewers vont 
 3. En tant que viewer qui demande au bot où il était, je veux une réponse sur ses vacances, pour que l'échange ait du sens.
 4. En tant que viewer dont le message ne correspond à aucun thème, je veux une ligne par défaut, pour avoir tout de même une réponse.
 5. En tant que viewer dont le premier message s'adresse au bot, je veux recevoir une réponse et non une réponse plus une salutation.
-6. En tant que viewer sans ligne personnelle, je veux être salué par une ligne du scénario actif s'il en a, pour sentir que le bot est de retour.
-7. En tant que viewer avec une ligne de salutation personnelle, je veux continuer à être salué avec elle.
+6. En tant que viewer sans ligne personnelle, je veux être salué par une ligne du scénario actif s'il en a (une fois sur deux si mon pays est connu), pour sentir que le bot est de retour.
+7. En tant que viewer avec une ligne de salutation personnelle, je veux continuer à être salué avec elle, et non avec une ligne du scénario.
 8. En tant que viewer, je ne veux pas que le bot inonde le chat : une réponse par viewer par minute, et une toutes les 5 secondes au total.
 9. En tant que viewer, je ne veux pas lire deux fois de suite la même ligne quand le thème en a plusieurs.
 10. En tant que propriétaire, je veux qu'un scénario temporaire s'arrête seul à sa date de fin, pour ne pas avoir à y penser.
@@ -64,7 +64,7 @@ Le bot revient sur la chaîne après plusieurs mois d'absence. Les viewers vont 
 - **Choix du thème** : on cherche les mots-clés de chaque thème du scénario actif, normalisés de la même façon, une fois le nom du bot retiré ; un mot-clé peut être une suite de mots. Le thème qui en a le plus l'emporte ; à égalité, le premier créé. Sans thème reconnu dans le scénario temporaire, on cherche dans « base », puis on prend la ligne par défaut du scénario actif, ou à défaut celle de « base ».
 - **Ligne** : au hasard dans le thème, en écartant la dernière envoyée s'il y en a d'autres. Mêmes variables que les lignes de salutation.
 - **Scénario actif** : un scénario temporaire au plus, avec une date de fin obligatoire ; « base » ne peut être ni activé avec une fin, ni supprimé.
-- **Salutations** : après la ligne personnelle, les lignes de salutation du scénario temporaire passent avant celles de langue. Elles ne touchent pas les shoutouts.
+- **Salutations** : les lignes de salutation du scénario temporaire vont aux viewers sans ligne personnelle, à parts égales avec celles de langue quand leur pays est connu (voir `spec-salutations-heure-locale.md`). Elles ne touchent pas les shoutouts.
 - **Réponse et salutation** : une réponse envoyée démarre le délai de 8 heures. Si le bot ne répond pas (limite atteinte, réponses coupées), le message suit le chemin normal des salutations. Une interpellation en attente ne déclenche pas de salutation.
 - **Délai** : une réponse automatique part 5 à 20 secondes après le message, au hasard, pour paraître moins mécanique ; les réponses de la console partent aussitôt. Pendant ce délai, l'interpellation est déjà répondue et le viewer n'est pas salué. La réponse est annulée si le stream se termine ; un redémarrage à ce moment la perd.
 - **Limites** : une réponse automatique par viewer par minute, et une toutes les 5 secondes au total, comptées à l'envoi. Des interpellations simultanées sont donc servies l'une après l'autre ; celle qui ne pourrait pas l'être dans les 40 secondes est enregistrée sans réponse. Les réponses envoyées depuis la console n'y sont pas soumises.

@@ -106,6 +106,17 @@ export class FakeDiscord implements DiscordSender {
   }
 }
 
+/** A random source that gives the same numbers at each run (mulberry32), to check proportions. */
+export function seededRandom(seed = 1): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export interface ViewerSpec {
   id: string;
   login: string;
@@ -119,7 +130,10 @@ export interface ViewerSpec {
  * and clock, as a bot restart would. Automatic replies are immediate, unless
  * `options` says otherwise ({}: the bot's own delay).
  */
-export async function startTestCore(start = '2026-01-05T20:00:00Z', options: Pick<CoreDeps, 'replyDelayMs'> = { replyDelayMs: [0, 0] }) {
+export async function startTestCore(
+  start = '2026-01-05T20:00:00Z',
+  options: Pick<CoreDeps, 'replyDelayMs' | 'random'> = { replyDelayMs: [0, 0] },
+) {
   const db = new Database(':memory:');
   const clock = new FakeClock(Date.parse(start));
   const chat = new FakeChat(clock);

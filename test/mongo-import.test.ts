@@ -61,6 +61,12 @@ function texts(bot: TestBot): string[] {
   return bot.chat.sent.map((s) => s.text);
 }
 
+/** Leaves a language without lines, as if the bot had none for it. */
+async function removeLines(bot: TestBot, language: string) {
+  const lines = (await bot.core.callTool('list_salutation_lines', { language })) as { id: number }[];
+  for (const { id } of lines) await bot.core.callTool('delete_salutation_line', { id });
+}
+
 test('a viewer with an imported personal line is greeted with it', async (t) => {
   const bot = await botWithCities();
   const path = archive(t, { greetmessages: [salutationDoc('Alice', [{ txt: 'Hi #nickname, aka #atname', enabled: true }])] });
@@ -120,6 +126,7 @@ test('a viewer of a country whose language lacked lines is greeted with the impo
     greetmessages: [salutationDoc('ja', [{ txt: ' こんにちは #nickname ', enabled: true }, { txt: 'off', enabled: false }], true)],
   });
 
+  await removeLines(bot, 'ja');
   runImport(bot, path);
   await bot.message({ id: '1004', login: 'jan', displayName: 'Jan' }, '!from Japan');
   await bot.observe(true);
@@ -151,6 +158,21 @@ test('a language line is added only when the same text is not already there for 
   assert.equal(report.languageLinesAdded, 1);
   assert.equal(report.languageLinesAlreadyPresent, 2);
   assert.equal(report.personalLinesImported, 0);
+});
+
+test('a line of the archive that the bot has with hours is not added again without them', async (t) => {
+  const bot = await botWithCities();
+  const path = archive(t, {
+    greetmessages: [
+      salutationDoc('en', [{ txt: 'Good Evening!  #atname #icon', enabled: true, hmin: 17, hmax: 23 }], true),
+      salutationDoc('ja', [{ txt: 'こんばんは #atname #icon', enabled: true }], true),
+    ],
+  });
+
+  const report = runImport(bot, path);
+
+  assert.equal(report.languageLinesAdded, 0);
+  assert.equal(report.languageLinesAlreadyPresent, 2);
 });
 
 const SAMPLE_SALUTATIONS = {
@@ -417,6 +439,7 @@ test('an imported viewer is greeted in the language of their country, under thei
   });
   const jan = { id: '1004', login: 'Jan_', displayName: 'JanNew' };
 
+  await removeLines(bot, 'ja');
   runImport(bot, path, [['jan', '1004', 'Jan', 'trouvé']]);
   await bot.observe(true);
   await bot.message(jan, 'hi');

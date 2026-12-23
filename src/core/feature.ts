@@ -14,6 +14,8 @@ export interface Context {
   botLogin: string;
   /** Shortest and longest wait before an automatic reply. */
   replyDelayMs: [number, number];
+  /** Source of the picks among salutations, a number in [0, 1). */
+  random: () => number;
   /** Dispatches a domain event to every feature, in feature order. */
   emit(event: BotEvent): Promise<void>;
   /** Current time as an ISO 8601 UTC string, the format of every date column. */

@@ -14,7 +14,7 @@ Un bot Twitch minimaliste, pour la seule chaîne The Tangerine Club, en un seul 
 - il publie automatiquement sur Discord un compte rendu de stream après la fin de chaque stream ;
 - il se pilote par un serveur MCP embarqué (voir ADR 0001) : statistiques en SQL en lecture seule, interrupteurs, lignes de salutation, rédaction puis publication des remerciements et du classement mensuel.
 
-Les réponses aux viewers qui s'adressent au bot, leurs tables, leurs outils MCP et les lignes de salutation d'un scénario temporaire, qui passent avant celles de langue, sont décrits dans la spec des scénarios et de la console.
+Les réponses aux viewers qui s'adressent au bot, leurs tables, leurs outils MCP et les lignes de salutation d'un scénario temporaire sont décrits dans la spec des scénarios et de la console. Le choix de la ligne de salutation (part des lignes personnelles, de scénario et de langue, plages horaires selon l'heure locale du viewer) est décrit dans `spec-salutations-heure-locale.md`.
 
 ## User Stories
 
@@ -42,7 +42,7 @@ Les réponses aux viewers qui s'adressent au bot, leurs tables, leurs outils MCP
 
 18. En tant que viewer, je veux être salué par le bot à mon premier message, pour me sentir accueilli.
 19. En tant que viewer, je ne veux pas être salué plus d'une fois toutes les 8 heures, pour que le bot ne devienne pas envahissant.
-20. En tant que viewer avec une ligne de salutation personnelle, je veux être salué avec une de mes lignes, pour un accueil qui me ressemble.
+20. En tant que viewer avec une ligne de salutation personnelle, je veux être salué le plus souvent avec une de mes lignes, pour un accueil qui me ressemble.
 21. En tant que viewer sans ligne personnelle, je veux être salué par une ligne de la langue du pays de ma localisation, pour être accueilli dans ma langue.
 22. En tant que viewer sans localisation ou d'un pays sans ligne de langue, je veux être salué par une ligne anglaise.
 23. En tant que propriétaire, je veux que les lignes de salutation acceptent les variables `#name` (nom affiché du viewer, sans `@`), `#atname` (mention du viewer, `@Nom`), `#icon` (émoticône au hasard), `#follow` (invitation au follow au hasard) et `#twitch` (lien de la chaîne du viewer), pour varier les messages.
@@ -141,7 +141,7 @@ Les réponses aux viewers qui s'adressent au bot, leurs tables, leurs outils MCP
   Un mot seul qui est un nom ou un code de pays (« USA », « Luxembourg ») se lit comme le pays : la ville de ce nom n'est cherchée que dans ce pays, et à défaut le pays est retenu sans coordonnées. Les noms absents du fichier `UK`, `England`, `Scotland`, `Wales` et `Northern Ireland` désignent le Royaume-Uni (`GB`).
   Le texte brut est toujours conservé tel que saisi, accents compris ; la recherche ignore accents et casse. Les coordonnées et le code pays restent vides si rien n'est trouvé, et un viewer sans coordonnées n'apparaît pas dans `!closest`. Le pays de la localisation choisit la langue de la ligne de salutation, par une table pays → langue reprise de l'ancien bot.
 - **`!closest`** : au plus 5 autres viewers localisés, dans un rayon de 500 km, triés par distance (haversine calculée en TypeScript). Les alias `!neighbour` et `!neighbor` de l'ancien bot font la même chose.
-- **Salutations** : délai de 8 h par viewer, compté à partir de la salutation effectivement envoyée ; une file envoie au plus un message toutes les 10 s ; pas de plage horaire. Les variables (`#name`, `#atname`, `#icon`, `#follow`, `#twitch`) sont remplacées au moment de l'envoi, `#atname` avant `#name` ; `#name` donne le nom sans `@` et `#atname` la mention, comme dans l'ancien bot ; `#twitch` donne le lien de la chaîne du viewer salué, ou du streamer d'un shoutout.
+- **Salutations** : délai de 8 h par viewer, compté à partir de la salutation effectivement envoyée ; une file envoie au plus un message toutes les 10 s ; choix de la ligne et plages horaires : voir `spec-salutations-heure-locale.md`. Les variables (`#name`, `#atname`, `#icon`, `#follow`, `#twitch`) sont remplacées au moment de l'envoi, `#atname` avant `#name` ; `#name` donne le nom sans `@` et `#atname` la mention, comme dans l'ancien bot ; `#twitch` donne le lien de la chaîne du viewer salué, ou du streamer d'un shoutout.
 - **Shoutouts** : `!so` accepte le login avec ou sans `@`.
 - **Interrupteurs** : salutations, salutations hors stream, shoutout `!so`, shoutout raid, réponses automatiques ; stockés en base, lisibles et modifiables par le MCP.
 - **Outils MCP** (contrats fixes, sauf l'outil SQL) :

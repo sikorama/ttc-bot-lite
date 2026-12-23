@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
+    "@photostructure/tz-lookup": "^11.8.0",
     "@resvg/resvg-js": "^2.6.2",
     "better-sqlite3": "^13.2.0",
     "tmi.js": "^1.8.5",

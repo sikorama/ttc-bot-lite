@@ -398,7 +398,8 @@ export const scenarios: Feature = {
       description:
         'Lists the scenarios with their themes, keywords and lines. The active one is the temporary scenario in ' +
         'progress, else « base ». Each has two special themes: « default » (no other theme recognized) and ' +
-        '« salutations » (greets viewers without a personal line while a temporary scenario is active).',
+        '« salutations » (greets viewers without a personal line while a temporary scenario is active, half of ' +
+        'the time when their country is known).',
       inputSchema: { type: 'object', properties: {} },
       run(_args, ctx) {
         return listScenarios(ctx);
