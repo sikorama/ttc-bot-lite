@@ -12,6 +12,8 @@ export interface Context {
   readOnlyDb: Database.Database;
   /** Login of the bot account, lower case. */
   botLogin: string;
+  /** Shortest and longest wait before an automatic reply. */
+  replyDelayMs: [number, number];
   /** Dispatches a domain event to every feature, in feature order. */
   emit(event: BotEvent): Promise<void>;
   /** Current time as an ISO 8601 UTC string, the format of every date column. */

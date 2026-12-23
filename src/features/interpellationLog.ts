@@ -132,6 +132,13 @@ export function claimReply(ctx: Context, id: number, reply: string, by: 'bot' | 
   );
 }
 
+/** Takes back a reply that will not be sent after all. */
+export function withdrawReply(db: Database.Database, id: number): void {
+  db.prepare(
+    "UPDATE interpellations SET status = 'unanswered', reply = NULL, replied_at = NULL, replied_by = NULL WHERE id = ?",
+  ).run(id);
+}
+
 /** Ends the wait of a pending interpellation; false when it was not waiting. */
 export function closePending(db: Database.Database, id: number, status: 'ignored' | 'unanswered'): boolean {
   return db.prepare("UPDATE interpellations SET status = ? WHERE id = ? AND status = 'pending'").run(status, id).changes > 0;

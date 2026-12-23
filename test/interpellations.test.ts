@@ -344,3 +344,59 @@ test('two waits that end together both get a default line, 5 seconds apart', asy
   assert.deepEqual((await list(bot)).map((i) => i.status), ['answered', 'answered']);
   assert.equal(bot.chat.sent[1]!.at - bot.chat.sent[0]!.at, 5 * SECOND);
 });
+
+/** A live bot with its real delay before automatic replies. */
+async function unhurriedBot() {
+  const bot = await startTestCore(undefined, {});
+  await bot.observe(true);
+  return bot;
+}
+
+test('an automatic reply comes 5 to 20 seconds after the message, and the viewer is not greeted meanwhile', async () => {
+  const delays = new Set<number>();
+  for (let i = 0; i < 20; i++) {
+    const bot = await unhurriedBot();
+    const asked = bot.clock.now();
+    await bot.message(alice, 'thanks ttcbot');
+    await bot.message(alice, 'and hi all');
+    await bot.clock.advance(MINUTE);
+    assert.equal(bot.chat.sent.length, 1);
+    assert.match(texts(bot)[0]!, /^(Thank youuuu|Alice <3)/);
+    const delay = bot.chat.sent[0]!.at - asked;
+    assert.ok(delay >= 5 * SECOND && delay <= 20 * SECOND, String(delay));
+    delays.add(delay);
+  }
+  assert.ok(delays.size > 1, 'the delay varies');
+});
+
+test('delayed replies stay 5 seconds apart at least', async () => {
+  for (let i = 0; i < 20; i++) {
+    const bot = await unhurriedBot();
+    for (const id of ['1', '2', '3']) {
+      await bot.message({ id, login: `viewer${id}` }, 'thanks ttcbot');
+      await bot.clock.advance(5 * SECOND);
+    }
+    await bot.clock.advance(MINUTE);
+    const at = bot.chat.sent.map((s) => s.at);
+    assert.equal(at.length, 3);
+    assert.ok(at[1]! - at[0]! >= 5 * SECOND && at[2]! - at[1]! >= 5 * SECOND, at.join());
+  }
+});
+
+test('the replies switch also stops a reply about to be sent', async () => {
+  const bot = await unhurriedBot();
+  await bot.message(alice, 'thanks ttcbot');
+  await call(bot, 'set_switch', { name: 'replies', on: false });
+  await bot.clock.advance(MINUTE);
+  assert.deepEqual(texts(bot), []);
+  const [kept] = await list(bot);
+  assert.deepEqual([kept!.status, kept!.reply, kept!.repliedBy], ['unanswered', null, null]);
+});
+
+test('the reply of the owner is sent at once', async () => {
+  const bot = await unhurriedBot();
+  await sync(bot);
+  await bot.message(alice, 'ttcbot what is the capital of Peru?');
+  await call(bot, 'reply_to_interpellation', { id: 1, text: 'Lima!' });
+  assert.deepEqual(texts(bot), ['@Alice Lima!']);
+});

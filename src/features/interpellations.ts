@@ -13,6 +13,7 @@ import {
   purgeInterpellations,
   recordInterpellation,
   setToReview,
+  withdrawReply,
 } from './interpellationLog.ts';
 import { personalLines, renderLineFor, startSalutationDelay } from './salutations.ts';
 import {
@@ -90,19 +91,48 @@ function mayReply(ctx: Context, viewerId: string): boolean {
   );
 }
 
-/** Sends a reply once: a reply already given wins. It counts as the viewer's salutation. */
-async function sendReply(ctx: Context, id: number, viewerId: string, text: string, by: 'bot' | 'owner'): Promise<boolean> {
+/**
+ * Records the reply to an interpellation, to be sent by the caller. False when
+ * there is one already: that one wins. It counts as the viewer's salutation.
+ */
+function giveReply(ctx: Context, id: number, viewerId: string, text: string, by: 'bot' | 'owner'): boolean {
   if (!claimReply(ctx, id, text, by)) return false;
   startSalutationDelay(ctx, viewerId);
-  await ctx.chat.say(text);
   return true;
 }
 
-/** Replies with a line of the theme, within the limits of automatic replies. */
-async function replyFromTheme(ctx: Context, id: number, viewer: ViewerIdentity, theme: Theme | undefined): Promise<void> {
+/** When the last automatic reply is sent, or will be (epoch ms), per core. */
+const lastSendings = new WeakMap<Context, number>();
+
+/** Sends an automatic reply in `delayMs`, or later to keep replies spaced out; not at all if they are switched off meanwhile. */
+async function sendLater(ctx: Context, id: number, text: string, delayMs: number): Promise<void> {
+  const now = ctx.clock.now();
+  const at = Math.max(now + delayMs, (lastSendings.get(ctx) ?? -Infinity) + REPLY_SPACING_MS);
+  lastSendings.set(ctx, at);
+  if (at <= now) return ctx.chat.say(text);
+  ctx.clock.setTimeout(() => {
+    if (!isSwitchOn(ctx.db, 'replies')) return withdrawReply(ctx.db, id);
+    ctx.chat.say(text).catch((err) => console.error('Reply failed:', err));
+  }, at - now);
+}
+
+function randomDelay([shortest, longest]: [number, number]): number {
+  return shortest + Math.round(Math.random() * (longest - shortest));
+}
+
+/** Replies with a line of the theme, in `delayMs`, within the limits of automatic replies. */
+async function replyFromTheme(
+  ctx: Context,
+  id: number,
+  viewer: ViewerIdentity,
+  theme: Theme | undefined,
+  delayMs: number,
+): Promise<void> {
   if (!theme || !mayReply(ctx, viewer.id)) return;
   const line = takeReplyLine(ctx, theme);
-  if (line !== undefined) await sendReply(ctx, id, viewer.id, renderLineFor(viewer, line), 'bot');
+  if (line === undefined) return;
+  const text = renderLineFor(viewer, line);
+  if (giveReply(ctx, id, viewer.id, text, 'bot')) await sendLater(ctx, id, text, delayMs);
 }
 
 /** Calls onExpiry in `ms`. */
@@ -123,7 +153,7 @@ async function onExpiry(ctx: Context, id: number, viewer: ViewerIdentity): Promi
     return;
   }
   if (!closePending(ctx.db, id, 'unanswered')) return;
-  if (currentStream(ctx.db)) await replyFromTheme(ctx, id, viewer, defaultTheme(ctx));
+  if (currentStream(ctx.db)) await replyFromTheme(ctx, id, viewer, defaultTheme(ctx), 0);
 }
 
 async function onMessage(event: ChatMessage, ctx: Context): Promise<void> {
@@ -146,7 +176,7 @@ async function onMessage(event: ChatMessage, ctx: Context): Promise<void> {
     expireIn(OWNER_WAIT_MS, ctx, id, viewer);
     return;
   }
-  await replyFromTheme(ctx, id, viewer, theme ?? defaultTheme(ctx));
+  await replyFromTheme(ctx, id, viewer, theme ?? defaultTheme(ctx), randomDelay(ctx.replyDelayMs));
 }
 
 /** Refuses a rendered reply that is too long or contains a link. */
@@ -229,9 +259,10 @@ export const interpellations: Feature = {
         checkReply(text);
         const named = namesOf(interpellation).test(text);
         const reply = named ? text : `@${interpellation.displayName} ${text}`;
-        if (!(await sendReply(ctx, interpellation.id, interpellation.viewerId, reply, 'owner'))) {
+        if (!giveReply(ctx, interpellation.id, interpellation.viewerId, reply, 'owner')) {
           throw new ToolError(`Interpellation ${interpellation.id} is already answered.`);
         }
+        await ctx.chat.say(reply);
         if (theme) {
           const line = typed.replace(namesOf(interpellation), (_, at) => (at ? '#atname' : '#name'));
           addReplyLine(ctx, theme.id, named ? line : `#atname ${line}`);

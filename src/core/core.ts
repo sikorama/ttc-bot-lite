@@ -15,6 +15,8 @@ export interface CoreDeps {
   readOnlyDb?: Database.Database;
   /** Login of the bot account, by which viewers address it. */
   botLogin: string;
+  /** Shortest and longest wait before an automatic reply; 5 to 20 seconds by default, as a person would take. */
+  replyDelayMs?: [number, number];
   features?: Feature[];
 }
 
@@ -52,6 +54,7 @@ export async function startCore(deps: CoreDeps): Promise<Core> {
     db,
     readOnlyDb: deps.readOnlyDb ?? db,
     botLogin: deps.botLogin.toLowerCase(),
+    replyDelayMs: deps.replyDelayMs ?? [5_000, 20_000],
     nowIso: () => new Date(clock.now()).toISOString(),
     emit: dispatch,
   };

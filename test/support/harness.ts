@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { startCore, type Core } from '../../src/core/core.ts';
+import { startCore, type Core, type CoreDeps } from '../../src/core/core.ts';
 import type { ChatSender, Clock, DiscordFile, DiscordSender, TimerHandle } from '../../src/core/ports.ts';
 import type { ChatMessage } from '../../src/core/events.ts';
 
@@ -116,14 +116,15 @@ export interface ViewerSpec {
 /**
  * A core wired to a controllable clock, a fake chat, a fake Discord and an
  * in-memory SQLite database. restart() builds a new core on the same database
- * and clock, as a bot restart would.
+ * and clock, as a bot restart would. Automatic replies are immediate, unless
+ * `options` says otherwise ({}: the bot's own delay).
  */
-export async function startTestCore(start = '2026-01-05T20:00:00Z') {
+export async function startTestCore(start = '2026-01-05T20:00:00Z', options: Pick<CoreDeps, 'replyDelayMs'> = { replyDelayMs: [0, 0] }) {
   const db = new Database(':memory:');
   const clock = new FakeClock(Date.parse(start));
   const chat = new FakeChat(clock);
   const discord = new FakeDiscord(clock);
-  let core: Core = await startCore({ clock, chat, discord, db, botLogin: BOT_LOGIN });
+  let core: Core = await startCore({ clock, chat, discord, db, botLogin: BOT_LOGIN, ...options });
 
   return {
     get core() {
@@ -135,7 +136,7 @@ export async function startTestCore(start = '2026-01-05T20:00:00Z') {
     /** The bot's database, for setup steps run outside the core (e.g. the cities import). */
     db,
     async restart(): Promise<void> {
-      core = await startCore({ clock, chat, discord, db, botLogin: BOT_LOGIN });
+      core = await startCore({ clock, chat, discord, db, botLogin: BOT_LOGIN, ...options });
     },
     /** Rows of a read-only SQL query, through the MCP SQL tool. */
     async sql(query: string): Promise<Record<string, unknown>[]> {

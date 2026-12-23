@@ -40,7 +40,7 @@ Le bot revient sur la chaîne après plusieurs mois d'absence. Les viewers vont 
 
 18. En tant que propriétaire, je veux ouvrir une page sur mon poste qui montre les interpellations en attente avec le temps qui leur reste.
 19. En tant que propriétaire, je veux qu'une interpellation sans thème reconnu m'attende 2 minutes quand la console est ouverte, pour y répondre moi-même.
-20. En tant que propriétaire, je veux que la ligne par défaut parte si je ne réponds pas à temps, et immédiatement si la console est fermée, sans rien avoir à régler.
+20. En tant que propriétaire, je veux que la ligne par défaut parte si je ne réponds pas à temps, et sans cette attente si la console est fermée, sans rien avoir à régler.
 21. En tant que propriétaire, je veux écrire une réponse et l'envoyer, ou ignorer l'interpellation.
 22. En tant que propriétaire, je veux envoyer une réponse et la garder comme ligne de réponse d'un thème que je choisis.
 23. En tant que propriétaire, je veux voir l'historique du stream, avec les réponses données, et marquer une interpellation « à revoir ».
@@ -67,7 +67,8 @@ Le bot revient sur la chaîne après plusieurs mois d'absence. Les viewers vont 
 - **Salutations** : après la ligne personnelle, les lignes de salutation du scénario temporaire passent avant celles de langue. Elles ne touchent pas les shoutouts.
 - **Réponse et salutation** : une réponse envoyée démarre le délai de 8 heures. Si le bot ne répond pas (limite atteinte, réponses coupées), le message suit le chemin normal des salutations. Une interpellation en attente ne déclenche pas de salutation.
 - **Limites** : une réponse automatique par viewer par minute, et une toutes les 5 secondes au total. Une interpellation au-delà est enregistrée sans réponse, et non mise en file. Les réponses envoyées depuis la console n'y sont pas soumises.
-- **Interrupteur** `replies`, allumé par défaut. Coupé, les interpellations sont enregistrées sans réponse automatique, et l'envoi depuis la console reste possible.
+- **Délai** : une réponse automatique part 5 à 20 secondes après le message, au hasard, pour paraître moins mécanique ; la ligne par défaut envoyée à la fin d'une attente et les réponses de la console partent aussitôt. Pendant ce délai, l'interpellation est déjà répondue. Un redémarrage à ce moment perd la réponse.
+- **Interrupteur** `replies`, allumé par défaut. Coupé, une réponse sur le point de partir est annulée, les interpellations sont enregistrées sans réponse automatique, et l'envoi depuis la console reste possible.
 - **Présence de la console** : la console appelle régulièrement un outil dédié, qui renvoie son état et note l'heure de l'appel. Elle est ouverte si le dernier appel date de moins de 30 secondes. Les autres outils ne comptent pas.
 - **Attente** : console ouverte et aucun thème reconnu, l'interpellation attend 2 minutes, puis la ligne par défaut part ; des attentes qui finissent ensemble sont espacées de 5 secondes. Une attente ne bloque pas les événements suivants. Au redémarrage, les attentes restées ouvertes sont closes sans réponse.
 - **États d'une interpellation** : en attente, répondue (ligne ou console), ignorée, sans réponse. Une réponse est refusée si l'interpellation est déjà répondue. L'échéance et la réponse du propriétaire ne peuvent pas partir toutes les deux.
