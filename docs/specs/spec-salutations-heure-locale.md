@@ -22,7 +22,7 @@ Le bot connaît le pays et souvent la ville des viewers qui ont fait `!from`, ma
 4. En tant que viewer d'un pays à plusieurs fuseaux, je veux que l'heure soit celle de ma ville, et non celle de la capitale.
 5. En tant que viewer localisé, je veux recevoir souvent une ligne à plage, et parfois une ligne neutre, pour que les salutations restent variées.
 6. En tant que viewer qui se connecte entre 3 h et 5 h du matin, je veux une ligne neutre, pour ne recevoir ni « bonsoir » ni « bonjour » déplacé.
-7. En tant que viewer dont le pays est reconnu mais pas la ville, je veux une ligne neutre dans ma langue, pour ne pas recevoir une heure devinée.
+7. En tant que viewer dont le pays est reconnu mais pas la ville, je veux une ligne neutre, dans ma langue ou en anglais, pour ne pas recevoir une heure devinée.
 8. En tant que viewer dont le `!from` n'a pas été reconnu, je veux être salué comme un viewer sans localisation.
 9. En tant que viewer sans localisation ni ligne personnelle, je veux être quand même salué, par le scénario temporaire ou par une ligne neutre en anglais.
 10. En tant que viewer avec une ligne personnelle et un pays reconnu, je veux recevoir le plus souvent ma ligne personnelle, et parfois une ligne de ma langue.
@@ -31,7 +31,7 @@ Le bot connaît le pays et souvent la ville des viewers qui ont fait `!from`, ma
 13. En tant que viewer qui change de localisation, je veux que la salutation suivante suive la nouvelle ; après `!forget`, je veux être salué comme un viewer sans localisation.
 14. En tant que viewer salué après une attente dans la file, je veux que l'heure retenue soit celle de l'envoi.
 15. En tant que viewer du chat, je ne veux pas voir deux fois de suite la même salutation quand le bot a d'autres lignes possibles.
-16. En tant que viewer néerlandais ou polonais, je veux être salué dans ma langue, et non en anglais.
+16. En tant que viewer néerlandais ou polonais, je veux être salué dans ma langue, et non toujours en anglais.
 17. En tant que viewer d'un pays hispanophone d'Amérique, je veux être salué en espagnol, que je sois du Mexique, du Pérou ou de Cuba.
 18. En tant que viewer d'un pays sans langue dans la table (Suisse, Canada, pays nordiques…), je veux être salué en anglais, à mon heure locale.
 19. En tant que propriétaire, je veux ajouter par le MCP une ligne de langue avec une plage horaire facultative, pour enrichir les salutations sans toucher au code.
@@ -56,7 +56,7 @@ Le bot connaît le pays et souvent la ville des viewers qui ont fait `!from`, ma
 
 La règle des 80/20 vaut aussi pendant un scénario temporaire.
 
-**Choix d'une ligne de langue.** La langue est celle du pays ; si elle n'a aucune ligne possible à cette heure, l'anglais. Les lignes possibles sont les lignes neutres et celles dont la plage contient l'heure locale. S'il existe les deux, tirage à parts égales entre les deux sortes, puis au hasard dans la sorte retenue. Sans coordonnées, lignes neutres seulement.
+**Choix d'une ligne de langue.** La langue est celle du pays ; si elle n'a aucune ligne possible à cette heure, l'anglais. Les lignes possibles sont les lignes neutres et celles dont la plage contient l'heure locale. S'il existe les deux, tirage à parts égales entre les deux sortes, puis au hasard dans la sorte retenue. Sans coordonnées, lignes neutres seulement. Quand seules des lignes neutres de la langue sont possibles (ville inconnue, ou heure hors de toute plage), tirage à parts égales entre elles et les lignes neutres anglaises.
 
 **Répétition.** Le texte de la dernière salutation envoyée, à n'importe quel viewer et de n'importe quel groupe, est écarté avant le tirage s'il reste une autre ligne dans le groupe. Quand la seule ligne à plage possible est écartée, une ligne neutre la remplace. Le bot garde ce texte en mémoire ; un redémarrage l'oublie.
 
@@ -81,6 +81,7 @@ La règle des 80/20 vaut aussi pendant un scénario temporaire.
 | es | `Buenos días #atname #icon` | 5-12 | non |
 | es | `Buenas tardes #atname #icon` | 12-20 | non |
 | es | `Buenas noches #atname #icon` | 20-3 | non |
+| it | `Ciao #atname! #icon` | neutre | oui |
 | it | `Buongiorno #atname #icon` | 5-17 | oui |
 | it | `Buonasera #atname! #icon` | 17-3 | oui |
 | de | `Guten Morgen #atname #icon` | 5-11 | non |
@@ -94,6 +95,7 @@ La règle des 80/20 vaut aussi pendant un scénario temporaire.
 | ru | `Доброе утро #atname #icon` | 5-12 | non |
 | ru | `Добрый день #atname #icon` | 12-18 | non |
 | ru | `Добрый вечер #atname #icon` | 18-3 | non |
+| tr | `Merhaba! #atname #icon` | neutre | oui |
 | tr | `Günaydın #atname #icon` | 5-12 | non |
 | tr | `İyi günler #atname #icon` | 12-18 | non |
 | tr | `İyi akşamlar #atname #icon` | 18-3 | non |
@@ -123,7 +125,7 @@ La règle des 80/20 vaut aussi pendant un scénario temporaire.
   - deux viewers de fuseaux différents salués au même instant ; même ville en été et en hiver ;
   - pays sans coordonnées, `!from` non reconnu, viewer sans localisation : jamais de ligne à plage ;
   - chaque case du tableau de choix du groupe, avec et sans scénario temporaire ;
-  - tirage entre ligne à plage et ligne neutre ;
+  - tirage entre ligne à plage et ligne neutre, et entre ligne neutre de la langue et ligne neutre anglaise ;
   - pas de répétition, et répétition admise quand il n'y a qu'une ligne ;
   - heure prise à l'envoi quand la file franchit une limite de plage ;
   - refus et affichage des plages par le MCP ;

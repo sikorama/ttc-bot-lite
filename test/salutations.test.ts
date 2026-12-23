@@ -60,7 +60,8 @@ test('a viewer is greeted again once 8 hours have passed since the salutation', 
 });
 
 test('the line is personal if the viewer has one, else of the language of their country, else English', async () => {
-  const bot = await liveBot();
+  const bot = await botWithCities(undefined, () => 0);
+  await onlyLines(bot, { language: 'en' }, ['Hello #atname']);
   await onlyLines(bot, { language: 'fr' }, ['Salut #atname']);
   await onlyLines(bot, { language: 'ja' }, []);
   await onlyLines(bot, { login: 'Bob' }, ['Bob is in the house']);
@@ -68,7 +69,6 @@ test('the line is personal if the viewer has one, else of the language of their 
   const claire = { id: '1003', login: 'claire', displayName: 'Claire' };
   const jan = { id: '1004', login: 'jan', displayName: 'Jan' };
   const dora = { id: '1005', login: 'dora', displayName: 'Dora' };
-  importCities(bot.db, SAMPLE, bot.clock.now());
 
   await bot.message(bob, 'hi');
   await bot.message(claire, '!from France');
@@ -451,6 +451,24 @@ test('lines of the hour and neutral lines are used equally often, however many t
   assert.deepEqual(await kinds(bot, lea, [0, 0.49, 0.5, 0.99]), ['fr morning', 'fr morning', 'fr neutral', 'fr neutral']);
 });
 
+test('when only neutral lines suit, they are of the language of the viewer half of the time, else English', async () => {
+  const bot = await botWithAllLines();
+  await greet(bot, lea, '!from France');
+  await greet(bot, bobby, '!from France');
+
+  assert.deepEqual(await kinds(bot, lea, [0, 0.49, 0.5, 0.99]), ['fr neutral', 'fr neutral', 'en neutral', 'en neutral']);
+  assert.deepEqual(await kinds(bot, bobby, [0.79, 0.8]), ['personal', 'en neutral']);
+});
+
+test('the same holds in a known city at an hour that no line with hours suits', async () => {
+  const bot = await botWithAllLines();
+  await greet(bot, lea, '!from Paris, France');
+  await bot.clock.advance(20 * HOUR); // 4:00 in Paris
+  await bot.observe(true);
+
+  assert.deepEqual(await kinds(bot, lea, [0.49, 0.5]), ['fr neutral', 'en neutral']);
+});
+
 test('a viewer of a known country with personal lines gets one of them 80 % of the time, else a line of their language', async () => {
   const bot = await botWithAllLines();
   await greet(bot, bobby, '!from Paris, France');
@@ -461,7 +479,7 @@ test('a viewer of a known country with personal lines gets one of them 80 % of t
 test('the same holds during a temporary scenario, whose lines do not go to viewers with personal lines', async () => {
   const bot = await botWithAllLines();
   await startScenario(bot);
-  await greet(bot, bobby, '!from France');
+  await greet(bot, bobby, '!from Paris, France');
 
   assert.deepEqual(await kinds(bot, bobby, [0, 0.79, 0.8, 0.99]), ['personal', 'personal', 'fr neutral', 'fr neutral']);
 });
@@ -477,7 +495,7 @@ test('a viewer with personal lines but no known country always gets one of them'
 test('during a temporary scenario, a viewer of a known country gets a line of their language half of the time', async () => {
   const bot = await botWithAllLines();
   await startScenario(bot);
-  await greet(bot, lea, '!from France');
+  await greet(bot, lea, '!from Paris, France');
 
   assert.deepEqual(await kinds(bot, lea, [0, 0.49, 0.5, 0.99]), ['scenario', 'scenario', 'fr neutral', 'fr neutral']);
 });
@@ -565,6 +583,9 @@ test('a new bot has lines of the morning, the afternoon and the evening, and no 
     ['Buenas noches #atname #icon', 20, 3],
   ]);
   assert.ok(!lines.some((l) => l.text.includes('Bonjour / Bonsoir')));
+  const neutral = (language: string) => linesOf(lines, language).filter(([, from]) => from === null);
+  assert.deepEqual(neutral('it'), [['Ciao #atname! #icon', null, null]]);
+  assert.deepEqual(neutral('tr'), [['Merhaba! #atname #icon', null, null]]);
 });
 
 test('updating a bot gives their hours to the lines it has, adds those it lacks and leaves the others alone', async () => {
@@ -594,11 +615,11 @@ test('updating a bot gives their hours to the lines it has, adds those it lacks 
 });
 
 test('Dutch, Polish, Latin American and Monegasque viewers are greeted in their language', async () => {
-  const bot = await botWithCities();
+  const bot = await botWithCities(undefined, () => 0);
   await onlyLines(bot, { language: 'es' }, ['Hola']);
   await onlyLines(bot, { language: 'fr' }, ['Salut']);
 
-  const places = ['Netherlands', 'Poland', 'Peru', 'Cuba', 'Monaco'];
+  const places = ['Netherlands', 'Poland', 'Peru', 'Monaco', 'Cuba'];
   for (const [i, country] of places.entries()) {
     await bot.message({ id: `${i}`, login: `viewer${i}` }, `!from ${country}`);
     await bot.clock.advance(10_000);
@@ -607,5 +628,5 @@ test('Dutch, Polish, Latin American and Monegasque viewers are greeted in their 
   const [dutch, polish, ...others] = texts(bot);
   assert.match(dutch!, /^(Hoi|Welkom) @viewer0/);
   assert.match(polish!, /^(Cześć|Witaj) @viewer1/);
-  assert.deepEqual(others, ['Hola', 'Hola', 'Salut']);
+  assert.deepEqual(others, ['Hola', 'Salut', 'Hola']);
 });

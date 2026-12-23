@@ -80,6 +80,7 @@ const GUARANTEED_LINES: Record<string, [text: string, from?: number, to?: number
     ['Buenas noches #atname #icon', 20, 3],
   ],
   it: [
+    ['Ciao #atname! #icon'],
     ['Buongiorno #atname #icon', 5, 17],
     ['Buonasera #atname! #icon', 17, 3],
   ],
@@ -101,6 +102,7 @@ const GUARANTEED_LINES: Record<string, [text: string, from?: number, to?: number
     ['Добрый вечер #atname #icon', 18, 3],
   ],
   tr: [
+    ['Merhaba! #atname #icon'],
     ['Günaydın #atname #icon', 5, 12],
     ['İyi günler #atname #icon', 12, 18],
     ['İyi akşamlar #atname #icon', 18, 3],
@@ -218,17 +220,22 @@ function without(lines: string[], last: string | undefined): string[] {
   return others.length > 0 ? others : lines;
 }
 
-/** Lines for a place: of its language if any suits the hour, else in English; lines of the hour half of the time. */
+/**
+ * Lines for a place: of its language if any suits the hour, else in English.
+ * Lines of the hour and neutral lines share the draw equally; when only
+ * neutral lines suit, those of the language share it with the English ones.
+ */
 function linesForPlace(ctx: Context, { language, hour }: Place, last: string | undefined): string[] {
   const local = language ? languageLines(ctx.db, language, hour) : undefined;
-  const { ofTheHour, neutral } =
-    local && local.ofTheHour.length + local.neutral.length > 0 ? local : languageLines(ctx.db, 'en', hour);
-  const others = without([...ofTheHour, ...neutral], last);
+  const english = languageLines(ctx.db, 'en', hour);
+  const { ofTheHour, neutral } = local && local.ofTheHour.length + local.neutral.length > 0 ? local : english;
+  const [first, second] = ofTheHour.length > 0 ? [ofTheHour, neutral] : [neutral, english.neutral];
+  const others = without([...first, ...second], last);
   return pickGroup(
     ctx,
-    ofTheHour.filter((text) => others.includes(text)),
+    first.filter((text) => others.includes(text)),
     0.5,
-    neutral.filter((text) => others.includes(text)),
+    second.filter((text) => others.includes(text)),
   );
 }
 
