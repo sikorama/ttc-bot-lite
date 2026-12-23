@@ -5,12 +5,20 @@ import Database from 'better-sqlite3';
 import { startCore } from '../src/core/core.ts';
 import { features } from '../src/features/index.ts';
 import { importCities } from '../src/features/geocoding.ts';
-import { BOT_LOGIN, FakeChat, FakeClock, FakeDiscord, seededRandom, startTestCore, type TestBot } from './support/harness.ts';
+import { BOT_LOGIN, FakeChat, FakeClock, FakeDiscord, startTestCore, type TestBot } from './support/harness.ts';
 
 const SAMPLE = fileURLToPath(new URL('./fixtures/worldcities-sample.csv', import.meta.url));
 
 const HOUR = 60 * 60_000;
 const alice = { id: '1001', login: 'alice', displayName: 'Alice' };
+
+/** A bot during a stream starting at `start`, with the sample cities; `random` is its source of picks. */
+async function botWithCities(start?: string, random?: () => number) {
+  const bot = await startTestCore(start, { replyDelayMs: [0, 0], random });
+  importCities(bot.db, SAMPLE, bot.clock.now());
+  await bot.observe(true);
+  return bot;
+}
 
 /** A bot during a stream, whose only English line is `line`. */
 async function liveBot(line = 'Hello #atname') {
@@ -292,11 +300,9 @@ async function addLine(bot: TestBot, language: string, text: string, hours?: Hou
   await bot.core.callTool('add_salutation_line', { language, text, ...hours });
 }
 
-/** A bot during a stream starting at `start`, with cities, one neutral English line and French lines with hours only. */
-async function botWithFrenchHours(start: string) {
-  const bot = await startTestCore(start);
-  importCities(bot.db, SAMPLE, bot.clock.now());
-  await bot.observe(true);
+/** A bot with one neutral English line and French lines with hours only. */
+async function botWithFrenchHours(start: string, random?: () => number) {
+  const bot = await botWithCities(start, random);
   await onlyLines(bot, { language: 'en' }, ['Hello']);
   await onlyLines(bot, { language: 'fr' }, []);
   await addLine(bot, 'fr', 'Bonjour', { from_hour: 5, to_hour: 18 });
@@ -304,37 +310,41 @@ async function botWithFrenchHours(start: string) {
   return bot;
 }
 
-/** The salutation of a viewer who declares `place` as their first message, at `at`. */
-async function salutationFrom(place: string, at: string): Promise<string | undefined> {
-  const bot = await botWithFrenchHours(at);
-  await bot.message(alice, `!from ${place}`);
-  return texts(bot)[0];
+/** The salutations of viewers of Paris, a new one at each of these instants, in order. */
+async function parisSalutations(...instants: string[]): Promise<string[]> {
+  const bot = await botWithFrenchHours(instants[0]!, () => 0);
+  for (const [i, at] of instants.entries()) {
+    await bot.clock.advance(Date.parse(at) - bot.clock.now());
+    await bot.observe(true);
+    await bot.message({ id: `${i}`, login: `viewer${i}` }, '!from Paris, France');
+  }
+  return texts(bot);
 }
 
 test("a line with hours is used from its first hour to its last, excluded, in the viewer's local time, past midnight too", async () => {
-  // Paris is at UTC+1 in January.
-  assert.equal(await salutationFrom('Paris, France', '2026-01-05T04:00:00Z'), 'Bonjour');
-  assert.equal(await salutationFrom('Paris, France', '2026-01-05T16:59:00Z'), 'Bonjour');
-  assert.equal(await salutationFrom('Paris, France', '2026-01-05T17:00:00Z'), 'Bonsoir');
-  assert.equal(await salutationFrom('Paris, France', '2026-01-05T23:30:00Z'), 'Bonsoir');
-  assert.equal(await salutationFrom('Paris, France', '2026-01-05T01:59:00Z'), 'Bonsoir');
-});
-
-test('when no line of the language suits the hour, the viewer gets a neutral English line', async () => {
-  assert.equal(await salutationFrom('Paris, France', '2026-01-05T02:00:00Z'), 'Hello');
-  assert.equal(await salutationFrom('Paris, France', '2026-01-05T03:59:00Z'), 'Hello');
+  // Paris is at UTC+1 in January. Between 3:00 and 5:00 no French line suits: neutral English.
+  assert.deepEqual(
+    await parisSalutations(
+      '2026-01-05T01:59:00Z',
+      '2026-01-05T02:00:00Z',
+      '2026-01-05T03:59:00Z',
+      '2026-01-05T04:00:00Z',
+      '2026-01-05T16:59:00Z',
+    ),
+    ['Bonsoir', 'Hello', 'Hello', 'Bonjour', 'Bonjour'],
+  );
+  // Another bot: after a « Bonjour », the rule against repetition would hide one sent too late.
+  assert.deepEqual(await parisSalutations('2026-01-05T17:00:00Z', '2026-01-05T23:30:00Z'), ['Bonsoir', 'Bonsoir']);
 });
 
 test('the local time follows daylight saving time', async () => {
-  assert.equal(await salutationFrom('Paris, France', '2026-01-05T16:30:00Z'), 'Bonjour');
-  assert.equal(await salutationFrom('Paris, France', '2026-07-06T16:30:00Z'), 'Bonsoir');
+  assert.deepEqual(await parisSalutations('2026-01-05T16:30:00Z'), ['Bonjour']);
+  assert.deepEqual(await parisSalutations('2026-07-06T16:30:00Z'), ['Bonsoir']);
 });
 
 test('viewers greeted at the same time each get the line of their own time zone', async () => {
   // 21:00 UTC: 21:00 in London, 15:00 in Austin, 16:00 in Montréal (English, no language of its own).
-  const bot = await startTestCore('2026-01-05T21:00:00Z');
-  importCities(bot.db, SAMPLE, bot.clock.now());
-  await bot.observe(true);
+  const bot = await botWithCities('2026-01-05T21:00:00Z');
   await onlyLines(bot, { language: 'en' }, []);
   await addLine(bot, 'en', 'Afternoon #name', { from_hour: 12, to_hour: 16 });
   await addLine(bot, 'en', 'Late afternoon #name', { from_hour: 16, to_hour: 18 });
@@ -350,13 +360,15 @@ test('viewers greeted at the same time each get the line of their own time zone'
 
 test('a viewer without a known city never gets a line with hours', async () => {
   // Evening everywhere in France; the French lines all have hours.
-  assert.equal(await salutationFrom('France', '2026-01-05T20:00:00Z'), 'Hello');
-  assert.equal(await salutationFrom('the moon', '2026-01-05T20:00:00Z'), 'Hello');
-
   const bot = await botWithFrenchHours('2026-01-05T20:00:00Z');
   await addLine(bot, 'en', 'Evening', { from_hour: 0, to_hour: 23 });
+
+  await bot.message({ id: '1', login: 'lou' }, '!from France');
+  await bot.message({ id: '2', login: 'neil' }, '!from the moon');
   await bot.message(alice, 'hi');
-  assert.deepEqual(texts(bot), ['Hello']);
+  await bot.clock.advance(20_000);
+
+  assert.deepEqual(texts(bot), ['Hello', 'Hello', 'Hello']);
 });
 
 test('the hour is the one at which the salutation is sent, not the one of the message', async () => {
@@ -376,20 +388,21 @@ const SCENARIO = ['scenario 0', 'scenario 1', 'scenario 2'];
 
 /**
  * A bot during a stream, at 8:00 in Paris, with French and English lines
- * (neutral and of the morning), and personal lines for bob. The random
- * source is the same at each run.
+ * (neutral and of the morning), and personal lines for bob. Its source of
+ * picks gives `dice.value` until the test changes it.
  */
 async function botWithAllLines() {
-  const bot = await startTestCore('2026-01-05T07:00:00Z', { replyDelayMs: [0, 0], random: seededRandom() });
-  importCities(bot.db, SAMPLE, bot.clock.now());
-  await bot.observe(true);
+  const dice = { value: 0 };
+  const bot = await botWithCities('2026-01-05T07:00:00Z', () => dice.value);
   for (const language of ['fr', 'en']) {
     await onlyLines(bot, { language }, NEUTRAL.map((text) => `${language} ${text}`));
     for (const text of MORNING) await addLine(bot, language, `${language} ${text}`, { from_hour: 5, to_hour: 12 });
   }
   await onlyLines(bot, { login: 'bob' }, PERSONAL);
-  return bot;
+  return { ...bot, dice };
 }
+
+type BotWithDice = Awaited<ReturnType<typeof botWithAllLines>>;
 
 async function startScenario(bot: TestBot) {
   await bot.core.callTool('create_scenario', { name: 'noel' });
@@ -402,36 +415,30 @@ async function startScenario(bot: TestBot) {
   await bot.core.callTool('activate_scenario', { name: 'noel', ends_at: '2026-01-06T07:00:00Z' });
 }
 
-/** Greets the viewer 400 times and gives the share of each kind of line (the text without its number). */
-async function shares(bot: TestBot, viewer: { id: string; login: string }): Promise<Record<string, number>> {
-  const before = bot.chat.sent.length;
-  for (let i = 0; i < 400; i++) {
-    await bot.message(viewer, 'hi');
-    await bot.clock.advance(10_000);
-    await bot.core.callTool('reset_salutation_delay', { login: viewer.login });
-  }
-  const sent = texts(bot).slice(before);
-  assert.equal(sent.length, 400);
-  const counts: Record<string, number> = {};
-  for (const text of sent) {
-    const kind = text.replace(/ \d$/, '');
-    counts[kind] = (counts[kind] ?? 0) + 1 / 400;
-  }
-  return counts;
+interface Viewer {
+  id: string;
+  login: string;
 }
 
-/** The declaration of a place, out of the salutations counted next. */
-async function declare(bot: TestBot, viewer: { id: string; login: string }, place: string) {
-  await bot.message(viewer, `!from ${place}`);
+/** Greets the viewer now, whatever their delay, and gives the line. */
+async function greet(bot: TestBot, viewer: Viewer, text = 'hi'): Promise<string> {
+  const before = bot.chat.sent.length;
+  await bot.message(viewer, text);
   await bot.clock.advance(10_000);
   await bot.core.callTool('reset_salutation_delay', { login: viewer.login });
+  const sent = texts(bot).slice(before);
+  assert.equal(sent.length, 1);
+  return sent[0]!;
 }
 
-function assertShares(actual: Record<string, number>, expected: Record<string, number>) {
-  assert.deepEqual(Object.keys(actual).sort(), Object.keys(expected).sort());
-  for (const [kind, share] of Object.entries(expected)) {
-    assert.ok(Math.abs(actual[kind]! - share) < 0.07, `${kind}: ${actual[kind]} instead of ${share}`);
+/** The kind of line (its text without its number) the viewer gets for each value of the random source. */
+async function kinds(bot: BotWithDice, viewer: Viewer, values: number[]): Promise<string[]> {
+  const result: string[] = [];
+  for (const value of values) {
+    bot.dice.value = value;
+    result.push((await greet(bot, viewer)).replace(/ \d$/, ''));
   }
+  return result;
 }
 
 const bobby = { id: '1002', login: 'bob' };
@@ -439,106 +446,93 @@ const lea = { id: '1003', login: 'lea' };
 
 test('lines of the hour and neutral lines are used equally often, however many there are of each', async () => {
   const bot = await botWithAllLines();
-  await declare(bot, lea, 'Paris, France');
+  await greet(bot, lea, '!from Paris, France');
 
-  assertShares(await shares(bot, lea), { 'fr morning': 0.5, 'fr neutral': 0.5 });
+  assert.deepEqual(await kinds(bot, lea, [0, 0.49, 0.5, 0.99]), ['fr morning', 'fr morning', 'fr neutral', 'fr neutral']);
 });
 
 test('a viewer of a known country with personal lines gets one of them 80 % of the time, else a line of their language', async () => {
   const bot = await botWithAllLines();
-  await declare(bot, bobby, 'Paris, France');
+  await greet(bot, bobby, '!from Paris, France');
 
-  assertShares(await shares(bot, bobby), { personal: 0.8, 'fr morning': 0.1, 'fr neutral': 0.1 });
+  assert.deepEqual(await kinds(bot, bobby, [0, 0.79, 0.8, 0.99]), ['personal', 'personal', 'fr neutral', 'fr neutral']);
 });
 
 test('the same holds during a temporary scenario, whose lines do not go to viewers with personal lines', async () => {
   const bot = await botWithAllLines();
   await startScenario(bot);
-  await declare(bot, bobby, 'France');
+  await greet(bot, bobby, '!from France');
 
-  assertShares(await shares(bot, bobby), { personal: 0.8, 'fr neutral': 0.2 });
+  assert.deepEqual(await kinds(bot, bobby, [0, 0.79, 0.8, 0.99]), ['personal', 'personal', 'fr neutral', 'fr neutral']);
 });
 
 test('a viewer with personal lines but no known country always gets one of them', async () => {
   const bot = await botWithAllLines();
-  assertShares(await shares(bot, bobby), { personal: 1 });
+  assert.deepEqual(await kinds(bot, bobby, [0, 0.99]), ['personal', 'personal']);
 
-  await declare(bot, bobby, 'the moon');
-  assertShares(await shares(bot, bobby), { personal: 1 });
+  await greet(bot, bobby, '!from the moon');
+  assert.deepEqual(await kinds(bot, bobby, [0, 0.99]), ['personal', 'personal']);
 });
 
 test('during a temporary scenario, a viewer of a known country gets a line of their language half of the time', async () => {
   const bot = await botWithAllLines();
   await startScenario(bot);
-  await declare(bot, lea, 'France');
+  await greet(bot, lea, '!from France');
 
-  assertShares(await shares(bot, lea), { scenario: 0.5, 'fr neutral': 0.5 });
+  assert.deepEqual(await kinds(bot, lea, [0, 0.49, 0.5, 0.99]), ['scenario', 'scenario', 'fr neutral', 'fr neutral']);
 });
 
 test('during a temporary scenario, a viewer without a known country gets a line of the scenario', async () => {
   const bot = await botWithAllLines();
   await startScenario(bot);
-  assertShares(await shares(bot, lea), { scenario: 1 });
+  assert.deepEqual(await kinds(bot, lea, [0, 0.99]), ['scenario', 'scenario']);
 
-  await declare(bot, lea, 'the moon');
-  assertShares(await shares(bot, lea), { scenario: 1 });
+  await greet(bot, lea, '!from the moon');
+  assert.deepEqual(await kinds(bot, lea, [0, 0.99]), ['scenario', 'scenario']);
 });
 
 test('outside a scenario, a viewer who forgot their place gets neutral English lines again', async () => {
   const bot = await botWithAllLines();
-  await declare(bot, lea, 'Paris, France');
-  await bot.message(lea, '!forget');
+  await greet(bot, lea, '!from Paris, France');
+  await bot.message(lea, '!forget'); // greeted, and told that it is done
   await bot.clock.advance(10_000);
   await bot.core.callTool('reset_salutation_delay', { login: 'lea' });
 
-  assertShares(await shares(bot, lea), { 'en neutral': 1 });
+  assert.deepEqual(await kinds(bot, lea, [0, 0.99]), ['en neutral', 'en neutral']);
 });
 
-/** Greets the viewers in turn, `times` salutations in all. */
-async function greetInTurn(bot: TestBot, viewers: { id: string; login: string }[], times: number): Promise<string[]> {
-  const before = bot.chat.sent.length;
-  for (let i = 0; i < times; i++) {
-    const viewer = viewers[i % viewers.length]!;
-    await bot.message(viewer, 'hi');
-    await bot.clock.advance(10_000);
-    await bot.core.callTool('reset_salutation_delay', { login: viewer.login });
-  }
-  return texts(bot).slice(before);
-}
-
-function assertNoRepeat(sent: string[]) {
-  for (let i = 1; i < sent.length; i++) assert.notEqual(sent[i], sent[i - 1], `salutation ${i}`);
-}
+// In the tests below the source of picks always gives 0: without the rule, the same line would come back each time.
 
 test('the line just sent is not sent again, to the same viewer or to another, whatever its kind', async () => {
   const bot = await botWithAllLines();
-  await declare(bot, bobby, 'Paris, France');
-  await declare(bot, lea, 'Paris, France');
   const zoe = { id: '1004', login: 'zoe' };
 
-  assertNoRepeat(await greetInTurn(bot, [lea, bobby, lea, zoe], 200));
+  assert.equal(await greet(bot, lea, '!from Paris, France'), 'fr morning 0');
+  assert.equal(await greet(bot, lea), 'fr morning 1');
+  assert.equal(await greet(bot, bobby), 'personal 0');
+  assert.equal(await greet(bot, bobby), 'personal 1');
+  assert.equal(await greet(bot, zoe), 'en neutral 0');
+  assert.equal(await greet(bot, alice), 'en neutral 1');
   await startScenario(bot);
-  assertNoRepeat(await greetInTurn(bot, [lea, zoe, bobby, bobby], 200));
+  assert.equal(await greet(bot, zoe), 'scenario 0');
+  assert.equal(await greet(bot, alice), 'scenario 1');
 });
 
 test('two viewers greeted with the same line are a repetition, though their names differ', async () => {
-  const bot = await liveBot('Hello #name');
-  await bot.core.callTool('add_salutation_line', { language: 'en', text: 'Welcome #name' });
+  const bot = await botWithCities(undefined, () => 0);
+  await onlyLines(bot, { language: 'en' }, ['Hello #name', 'Welcome #name']);
 
-  const sent = await greetInTurn(bot, [lea, bobby], 40);
-
-  assertNoRepeat(sent.map((text) => text.split(' ')[0]!));
+  assert.equal(await greet(bot, lea), 'Hello lea');
+  assert.equal(await greet(bot, bobby), 'Welcome bob');
 });
 
 test('when the only line of the hour was just sent, a neutral line of the language replaces it', async () => {
-  const bot = await botWithFrenchHours('2026-01-05T07:00:00Z');
-  await declare(bot, lea, 'Paris, France');
+  const bot = await botWithFrenchHours('2026-01-05T07:00:00Z', () => 0);
   await addLine(bot, 'fr', 'Salut');
 
-  const sent = await greetInTurn(bot, [lea], 10);
-
-  assertNoRepeat(sent);
-  assert.deepEqual([...new Set(sent)].sort(), ['Bonjour', 'Salut']);
+  assert.equal(await greet(bot, lea, '!from Paris, France'), 'Bonjour');
+  assert.equal(await greet(bot, lea), 'Salut');
+  assert.equal(await greet(bot, lea), 'Bonjour');
 });
 
 interface Line {
@@ -600,9 +594,7 @@ test('updating a bot gives their hours to the lines it has, adds those it lacks 
 });
 
 test('Dutch, Polish, Latin American and Monegasque viewers are greeted in their language', async () => {
-  const bot = await startTestCore('2026-01-05T20:00:00Z');
-  importCities(bot.db, SAMPLE, bot.clock.now());
-  await bot.observe(true);
+  const bot = await botWithCities();
   await onlyLines(bot, { language: 'es' }, ['Hola']);
   await onlyLines(bot, { language: 'fr' }, ['Salut']);
 

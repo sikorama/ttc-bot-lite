@@ -20,7 +20,7 @@ Le bot connaît le pays et souvent la ville des viewers qui ont fait `!from`, ma
 2. En tant que viewer localisé, je veux que « Good Morning », « Boa tarde » ou « Buonasera » corresponde à l'heure qu'il est chez moi, pour que la salutation sonne juste.
 3. En tant que viewer d'un pays à l'heure d'été, je veux que mon heure soit juste toute l'année.
 4. En tant que viewer d'un pays à plusieurs fuseaux, je veux que l'heure soit celle de ma ville, et non celle de la capitale.
-5. En tant que viewer localisé, je veux recevoir souvent une ligne liée au moment, et parfois une ligne neutre, pour que les salutations restent variées.
+5. En tant que viewer localisé, je veux recevoir souvent une ligne à plage, et parfois une ligne neutre, pour que les salutations restent variées.
 6. En tant que viewer qui se connecte entre 3 h et 5 h du matin, je veux une ligne neutre, pour ne recevoir ni « bonsoir » ni « bonjour » déplacé.
 7. En tant que viewer dont le pays est reconnu mais pas la ville, je veux une ligne neutre dans ma langue, pour ne pas recevoir une heure devinée.
 8. En tant que viewer dont le `!from` n'a pas été reconnu, je veux être salué comme un viewer sans localisation.
@@ -58,7 +58,7 @@ La règle des 80/20 vaut aussi pendant un scénario temporaire.
 
 **Choix d'une ligne de langue.** La langue est celle du pays ; si elle n'a aucune ligne possible à cette heure, l'anglais. Les lignes possibles sont les lignes neutres et celles dont la plage contient l'heure locale. S'il existe les deux, tirage à parts égales entre les deux sortes, puis au hasard dans la sorte retenue. Sans coordonnées, lignes neutres seulement.
 
-**Répétition.** Le texte de la dernière salutation envoyée, à n'importe quel viewer et de n'importe quel groupe, est écarté avant le tirage s'il reste une autre ligne dans le groupe. Quand la seule ligne du moment est écartée, une ligne neutre la remplace. Le bot garde ce texte en mémoire ; un redémarrage l'oublie.
+**Répétition.** Le texte de la dernière salutation envoyée, à n'importe quel viewer et de n'importe quel groupe, est écarté avant le tirage s'il reste une autre ligne dans le groupe. Quand la seule ligne à plage possible est écartée, une ligne neutre la remplace. Le bot garde ce texte en mémoire ; un redémarrage l'oublie.
 
 **Heure locale.** Fuseau trouvé hors ligne à partir des coordonnées par le paquet `@photostructure/tz-lookup` (CC0, sans dépendance), puis heure calculée par les fonctions de date de Node, à partir de l'horloge du cœur et au moment de l'envoi. Si le fuseau ne peut pas être déterminé, le viewer est traité comme sans coordonnées : la salutation part quand même.
 
@@ -123,14 +123,13 @@ La règle des 80/20 vaut aussi pendant un scénario temporaire.
   - deux viewers de fuseaux différents salués au même instant ; même ville en été et en hiver ;
   - pays sans coordonnées, `!from` non reconnu, viewer sans localisation : jamais de ligne à plage ;
   - chaque case du tableau de choix du groupe, avec et sans scénario temporaire ;
-  - tirage entre ligne du moment et ligne neutre ;
+  - tirage entre ligne à plage et ligne neutre ;
   - pas de répétition, et répétition admise quand il n'y a qu'une ligne ;
   - heure prise à l'envoi quand la file franchit une limite de plage ;
   - refus et affichage des plages par le MCP ;
-  - migration sur une base qui contient déjà des lignes : plages posées, pas de doublon, lignes du propriétaire et lignes personnelles intactes ;
-  - import Mongo : une ligne à plage de l'archive n'est pas ajoutée en double.
-- Prior art : tests des salutations, des scénarios et de l'import Mongo. Certains supposent que la ligne personnelle ou celle du scénario gagne toujours : les adapter.
-- Tests ciblés : salutations, scénarios, import Mongo, schéma, shoutouts.
+  - migration sur une base qui contient déjà des lignes : plages posées, pas de doublon, lignes du propriétaire et lignes personnelles intactes.
+- Prior art : tests des salutations et des scénarios. Certains supposent que la ligne personnelle ou celle du scénario gagne toujours : les adapter.
+- Tests ciblés : salutations, scénarios, schéma, shoutouts.
 - Vérifié à la main : une salutation à l'heure locale pendant un vrai stream, après déploiement sur le NAS.
 
 ## Out of Scope

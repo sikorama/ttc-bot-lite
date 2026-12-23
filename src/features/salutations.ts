@@ -57,7 +57,7 @@ function sqlString(text: string): string {
  * The texts from the old bot are kept to the letter, so that they match the
  * lines its archive brought.
  */
-const LINES_WITH_HOURS: Record<string, [text: string, from?: number, to?: number][]> = {
+const GUARANTEED_LINES: Record<string, [text: string, from?: number, to?: number][]> = {
   en: [
     ['Good Morning! #atname #icon', 5, 12],
     ['Good Afternoon!  #atname #icon', 12, 18],
@@ -475,7 +475,7 @@ export const salutations: Feature = {
       ALTER TABLE salutation_lines ADD COLUMN to_hour INTEGER
         CHECK ((from_hour IS NULL) = (to_hour IS NULL) AND (from_hour IS NULL OR language IS NOT NULL));
       ${REPLACED_LINES.map(([language, text]) => `DELETE FROM salutation_lines WHERE language = '${language}' AND text = ${sqlString(text)};`).join('\n      ')}
-      ${Object.entries(LINES_WITH_HOURS)
+      ${Object.entries(GUARANTEED_LINES)
         .flatMap(([language, lines]) => lines.map(([text, from, to]) => guaranteeLine(language, text, from, to)))
         .join('\n      ')}`,
     },

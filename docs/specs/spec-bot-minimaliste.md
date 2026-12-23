@@ -173,7 +173,7 @@ Les réponses aux viewers qui s'adressent au bot, leurs tables, leurs outils MCP
 
 ## Out of Scope
 
-- Import des anciennes données MongoDB (localisations, lignes de salutation des streamers) : il attend une sauvegarde qui n'est pas disponible ; on reprendra les champs du code Meteor quand elle le sera.
+- Import des anciennes données MongoDB (localisations, lignes de salutation des streamers) : voir `spec-import-mongo.md`.
 - Merch et tips hors Twitch saisis à la main.
 - Décorations personnelles du remerciement (mise en forme propre à certains viewers).
 - Purge des anciennes données : les données sont datées pour qu'elle puisse être ajoutée plus tard.
