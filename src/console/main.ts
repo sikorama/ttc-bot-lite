@@ -1,0 +1,34 @@
+/** Entry point of the console: npm run console, on the owner's machine, with the SSH tunnel open. */
+import { mcpBotClient } from './botClient.ts';
+import { CONSOLE_HOST, startConsole } from './server.ts';
+
+function log(message: string): void {
+  console.log(`${new Date().toISOString()} ${message}`);
+}
+
+function port(name: string, byDefault: number): number {
+  const value = Number(process.env[name]?.trim() || byDefault);
+  if (Number.isInteger(value) && value >= 1 && value <= 65535) return value;
+  console.error(`console: ${name} must be a port number (1-65535).`);
+  process.exit(1);
+}
+
+const token = process.env.MCP_TOKEN?.trim();
+if (!token) {
+  console.error('console: missing environment variable MCP_TOKEN. See README.md, section « Console ».');
+  process.exit(1);
+}
+
+const server = await startConsole({
+  bot: mcpBotClient({ url: `http://127.0.0.1:${port('MCP_PORT', 8787)}/mcp`, token }),
+  port: port('CONSOLE_PORT', 8788),
+  log,
+});
+log(`Console: http://${CONSOLE_HOST}:${port('CONSOLE_PORT', 8788)}`);
+
+function stop(): void {
+  server.close();
+  server.closeAllConnections();
+}
+process.once('SIGINT', stop);
+process.once('SIGTERM', stop);

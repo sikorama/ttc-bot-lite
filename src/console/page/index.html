@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Console TTC Bot</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <h1>Console TTC Bot</h1>
+      <p id="status" role="status">Connexion…</p>
+    </header>
+    <main>
+      <section>
+        <h2>En attente</h2>
+        <p id="no-pending" class="empty">Personne n'attend de réponse.</p>
+        <div id="pending"></div>
+      </section>
+      <section>
+        <h2>Historique du stream</h2>
+        <p id="no-history" class="empty">Aucun message adressé au bot.</p>
+        <div id="history"></div>
+      </section>
+    </main>
+  </body>
+</html>

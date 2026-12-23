@@ -1,0 +1,209 @@
+// The console page. Everything that comes from the chat is set as text
+// (textContent, value), never as HTML.
+
+const MAX_LENGTH = 200;
+const STATUS_LABELS = { answered: 'répondu', ignored: 'ignoré', unanswered: 'sans réponse' };
+
+const byId = (id) => document.getElementById(id);
+
+/** Creates an element with properties and children. */
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+/** Difference between the bot's clock and this machine's, in ms. */
+let clockOffset = 0;
+let themes = [];
+let themesKey = '';
+
+async function send(path, body) {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error((await response.json()).error);
+}
+
+/** Runs an action of a card: its buttons are disabled meanwhile, an error is shown in it. */
+async function act(card, path, body) {
+  const buttons = [...card.querySelectorAll('button')];
+  const error = card.querySelector('.error');
+  error.hidden = true;
+  for (const button of buttons) button.disabled = true;
+  try {
+    await send(path, body);
+    return true;
+  } catch (problem) {
+    error.textContent = problem.message;
+    error.hidden = false;
+    return false;
+  } finally {
+    for (const button of buttons) button.disabled = false;
+  }
+}
+
+function fillThemes(select) {
+  const chosen = select.value;
+  const groups = new Map();
+  for (const theme of themes) {
+    if (!groups.has(theme.scenario)) groups.set(theme.scenario, el('optgroup', { label: theme.scenario }));
+    groups.get(theme.scenario).append(el('option', { value: theme.id, textContent: theme.name }));
+  }
+  select.replaceChildren(el('option', { value: '', textContent: 'Garder dans…' }), ...groups.values());
+  select.value = chosen;
+  if (select.selectedIndex < 0) select.value = '';
+}
+
+/** The fields to write a reply to an interpellation. */
+function composer(card, interpellation) {
+  const input = el('textarea', { placeholder: `Répondre à ${interpellation.displayName} (en anglais)` });
+  input.setAttribute('aria-label', `Réponse à ${interpellation.displayName}`);
+  const count = el('span', { className: 'count' });
+  const select = el('select', { className: 'themes' });
+  select.setAttribute('aria-label', 'Thème où garder la réponse');
+  fillThemes(select);
+  const submit = el('button', { type: 'button', className: 'primary' });
+
+  const refresh = () => {
+    const length = input.value.trim().length;
+    count.textContent = `${length}/${MAX_LENGTH}`;
+    count.classList.toggle('bad', length > MAX_LENGTH);
+    submit.textContent = select.value ? 'Envoyer et garder' : 'Envoyer';
+  };
+  const reply = () => {
+    const text = input.value.trim();
+    if (!text) return input.focus();
+    const keep = select.value ? { keepInThemeId: Number(select.value) } : {};
+    return act(card, '/api/reply', { id: interpellation.id, text, ...keep });
+  };
+  input.addEventListener('input', refresh);
+  select.addEventListener('change', refresh);
+  submit.addEventListener('click', reply);
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      if (!submit.disabled) reply();
+    }
+  });
+  refresh();
+
+  const actions = el('div', { className: 'actions' }, submit, select);
+  return { node: el('div', {}, input, actions), actions, count };
+}
+
+function pendingCard(interpellation) {
+  const card = el('article', { className: 'card waiting' });
+  const { node, actions, count } = composer(card, interpellation);
+  const ignore = el('button', { type: 'button', textContent: 'Ignorer' });
+  ignore.addEventListener('click', () => act(card, '/api/ignore', { id: interpellation.id }));
+  actions.append(ignore, count);
+  const countdown = el('span', { className: 'countdown' });
+  countdown.dataset.expiresAt = interpellation.expiresAt;
+  card.append(
+    el('div', { className: 'meta' }, el('strong', { textContent: interpellation.displayName }), countdown),
+    el('p', { className: 'message', textContent: interpellation.text }),
+    ...interpellation.personalLines.map((line) => el('p', { className: 'about', textContent: line })),
+    node,
+    el('p', { className: 'error', role: 'alert', hidden: true }),
+  );
+  return card;
+}
+
+function historyCard(interpellation) {
+  const card = el('article', { className: 'card' });
+  const time = new Date(interpellation.receivedAt).toLocaleTimeString('fr', { hour: '2-digit', minute: '2-digit' });
+  const by = interpellation.repliedBy === 'owner' ? ' par toi' : interpellation.repliedBy === 'bot' ? ' par le bot' : '';
+  const theme = interpellation.theme ? ` · ${interpellation.theme}` : '';
+  const review = el('button', { type: 'button', textContent: 'À revoir' });
+  review.setAttribute('aria-pressed', String(interpellation.toReview));
+  review.addEventListener('click', () =>
+    act(card, '/api/review', { id: interpellation.id, toReview: !interpellation.toReview }),
+  );
+  card.append(
+    el(
+      'div',
+      { className: 'meta' },
+      el('strong', { textContent: interpellation.displayName }),
+      el('span', { textContent: `${time} · ${STATUS_LABELS[interpellation.status]}${by}${theme}` }),
+    ),
+    el('p', { className: 'message', textContent: interpellation.text }),
+  );
+  if (interpellation.reply) card.append(el('p', { className: 'answer', textContent: interpellation.reply }));
+  else {
+    const { node, actions, count } = composer(card, interpellation);
+    actions.append(count);
+    card.append(el('details', {}, el('summary', { textContent: 'Répondre maintenant' }), node));
+  }
+  card.append(
+    el('div', { className: 'actions' }, review),
+    el('p', { className: 'error', role: 'alert', hidden: true }),
+  );
+  return card;
+}
+
+/**
+ * Shows the interpellations in a list, in order. A card is kept as long as
+ * its interpellation has not changed, so what is being typed is not lost.
+ */
+function showCards(list, interpellations, build) {
+  const known = new Map([...list.children].map((card) => [card.dataset.key, card]));
+  const cards = interpellations.map((interpellation) => {
+    const { id, status, toReview, reply } = interpellation;
+    const key = JSON.stringify([id, status, toReview, reply]);
+    const card = known.get(key) ?? build(interpellation);
+    card.dataset.key = key;
+    return card;
+  });
+  const wanted = new Set(cards);
+  for (const card of [...list.children]) if (!wanted.has(card)) card.remove();
+  // Only what is out of place moves: moving a card takes the focus away from it.
+  cards.forEach((card, i) => {
+    if (list.children[i] !== card) list.insertBefore(card, list.children[i] ?? null);
+  });
+}
+
+function setStatus(text, bad) {
+  byId('status').textContent = text;
+  byId('status').classList.toggle('bad', bad);
+}
+
+function showState(state) {
+  clockOffset = Date.parse(state.now) - Date.now();
+  const stream = state.live ? 'Stream en cours' : 'Hors stream';
+  setStatus(`${stream} · scénario « ${state.scenario} »${state.replies ? '' : ' · réponses automatiques coupées'}`, false);
+
+  themes = state.scenarios.flatMap((scenario) =>
+    scenario.themes.filter((t) => t.name !== 'salutations').map(({ id, name }) => ({ id, name, scenario: scenario.name })),
+  );
+  const key = JSON.stringify(themes);
+  if (key !== themesKey) {
+    themesKey = key;
+    for (const select of document.querySelectorAll('select.themes')) fillThemes(select);
+  }
+
+  showCards(byId('pending'), state.pending, pendingCard);
+  showCards(byId('history'), state.history, historyCard);
+  byId('no-pending').hidden = state.pending.length > 0;
+  byId('no-history').hidden = state.history.length > 0;
+  document.title = `${state.pending.length > 0 ? `(${state.pending.length}) ` : ''}Console TTC Bot`;
+  showCountdowns();
+}
+
+function showCountdowns() {
+  for (const node of document.querySelectorAll('.countdown')) {
+    const seconds = Math.max(0, Math.ceil((Date.parse(node.dataset.expiresAt) - Date.now() - clockOffset) / 1000));
+    node.textContent = `réponse automatique dans ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  }
+}
+setInterval(showCountdowns, 1000);
+
+const events = new EventSource('/api/events');
+events.onmessage = (message) => {
+  const event = JSON.parse(message.data);
+  if (event.connected) showState(event.state);
+  else setStatus(`Bot injoignable : vérifie le tunnel SSH (${event.error})`, true);
+};
+events.onerror = () => setStatus('Console arrêtée : relance « npm run console »', true);
