@@ -36,6 +36,10 @@ _Avoid_ : event, subevent, donation
 Sub offert par un viewer (le donateur) à un autre ; c'est le donateur qui est remercié.
 _Avoid_ : giftsub, subgift
 
+**Soutien YouTube** :
+Contribution payante reçue dans le chat YouTube de la chaîne (abonnement payant, Super Chat, Super Sticker, cadeau en Jewels), au nom d'une chaîne YouTube et non d'un viewer.
+_Avoid_ : don YouTube, sponsor
+
 ## Messages du bot
 
 **Salutation** :
