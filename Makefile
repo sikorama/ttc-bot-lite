@@ -1,13 +1,19 @@
 # Exploitation du bot en conteneur (voir README.md, section « Docker »).
-# Les valeurs ci-dessous se surchargent à l'appel : make up DATA_DIR=/srv/ttc-bot
+# Les valeurs ci-dessous se règlent à l'appel (make up DATA_DIR=/srv/ttc-bot),
+# dans l'environnement ou dans .env, par ordre de priorité.
 
-DATA_DIR   ?= ./data
-CITIES_DIR ?= ./cities
-CITIES_CSV ?= worldcities.csv
-SERVER     ?=
-MCP_PORT   ?= 8787
+# Valeur d'une variable dans .env, sans charger le reste du fichier (secrets).
+env_file = $(shell sed -n 's/^$(1)=//p' .env 2>/dev/null | tail -n 1 | tr -d "\r\"'")
 
-export DATA_DIR CITIES_DIR
+# BOT : nom de l'image et du conteneur (le service de compose.yml, lui, s'appelle toujours « bot »).
+BOT        ?= $(or $(call env_file,BOT),ttc-bot)
+DATA_DIR   ?= $(or $(call env_file,DATA_DIR),./data)
+CITIES_DIR ?= $(or $(call env_file,CITIES_DIR),./cities)
+CITIES_CSV ?= $(or $(call env_file,CITIES_CSV),worldcities.csv)
+SERVER     ?= $(call env_file,SERVER)
+MCP_PORT   ?= $(or $(call env_file,MCP_PORT),8787)
+
+export BOT DATA_DIR CITIES_DIR
 export BOT_UID := $(shell id -u)
 export BOT_GID := $(shell id -g)
 
@@ -15,13 +21,16 @@ COMPOSE := docker compose
 RUN     := $(COMPOSE) run --rm --no-deps bot
 
 .DEFAULT_GOAL := help
-.PHONY: help build up down restart status logs shell import-cities backup images update tunnel test check-env
+.PHONY: help build image up down restart status logs shell import-cities backup images update tunnel test check-env
 
 help: ## Liste les commandes
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
 
 build: ## Construit l'image
 	$(COMPOSE) build
+
+image: ## Construit seulement l'image BOT, sans compose (lancement géré ailleurs)
+	docker build -t $(BOT) .
 
 up: check-env $(DATA_DIR) ## Démarre le bot en arrière-plan (ou le recrée après un build)
 	$(COMPOSE) up -d
@@ -30,16 +39,16 @@ down: ## Arrête et supprime le conteneur (les données restent)
 	$(COMPOSE) down
 
 restart: ## Redémarre le bot
-	$(COMPOSE) restart bot
+	docker restart $(BOT)
 
 status: ## État du conteneur
 	$(COMPOSE) ps
 
 logs: ## Suit les journaux du bot
-	$(COMPOSE) logs -f --tail 200 bot
+	docker logs -f --tail 200 $(BOT)
 
 shell: ## Ouvre un shell dans le conteneur en marche
-	$(COMPOSE) exec bot sh
+	docker exec -it $(BOT) sh
 
 import-cities: check-env $(DATA_DIR) ## Importe les villes (CITIES_DIR/CITIES_CSV), bot arrêté le temps de l'import
 	@test -f "$(CITIES_DIR)/$(CITIES_CSV)" || { echo "Fichier absent : $(CITIES_DIR)/$(CITIES_CSV) (à télécharger sur simplemaps.com)"; exit 1; }
@@ -49,10 +58,10 @@ import-cities: check-env $(DATA_DIR) ## Importe les villes (CITIES_DIR/CITIES_CS
 
 backup: ## Sauvegarde la base à chaud dans DATA_DIR/backups/
 	mkdir -p $(DATA_DIR)/backups
-	$(COMPOSE) exec bot node -e "new (require('better-sqlite3'))(process.env.DATABASE_PATH, { readonly: true }).backup('/data/backups/ttc-bot-' + new Date().toISOString().replace(/[:.]/g, '-') + '.sqlite').then(() => console.log('Sauvegarde faite'))"
+	docker exec $(BOT) node -e "new (require('better-sqlite3'))(process.env.DATABASE_PATH, { readonly: true }).backup('/data/backups/ttc-bot-' + new Date().toISOString().replace(/[:.]/g, '-') + '.sqlite').then(() => console.log('Sauvegarde faite'))"
 
 images: ## Génère les cartes des viewers dans DATA_DIR/images (VIEWS="world europe", SVG=1), bot en marche
-	$(COMPOSE) exec bot node src/renderImages.ts $(if $(filter 1,$(SVG)),--svg) $(VIEWS)
+	docker exec $(BOT) node src/renderImages.ts $(if $(filter 1,$(SVG)),--svg) $(VIEWS)
 
 update: ## Récupère le code, reconstruit l'image et relance le bot
 	git pull --ff-only

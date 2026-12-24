@@ -1,8 +1,8 @@
 services:
   bot:
     build: .
-    image: ttc-bot
-    container_name: ttc-bot
+    image: ${BOT:-ttc-bot}
+    container_name: ${BOT:-ttc-bot}
     restart: unless-stopped
     # Réseau de l'hôte : le MCP écoute sur 127.0.0.1 du serveur, atteint par tunnel SSH (ADR 0001).
     network_mode: host
