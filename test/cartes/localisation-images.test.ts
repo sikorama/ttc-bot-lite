@@ -193,8 +193,8 @@ function importOnly(bot: TestBot, cities: [string, number, number][]): void {
   writeFileSync(
     csv,
     [
-      '"city","city_ascii","lat","lng","country","iso2","iso3","population"',
-      ...cities.map(([name, lat, lng]) => `"${name}","${name}","${lat}","${lng}","Europe","EU","EUR","1000"`),
+      '"city","city_ascii","lat","lng","country","iso2","iso3","admin_name","population"',
+      ...cities.map(([name, lat, lng]) => `"${name}","${name}","${lat}","${lng}","Europe","EU","EUR","","1000"`),
     ].join('\n'),
   );
   importCities(bot.db, csv, bot.clock.now());
@@ -360,10 +360,10 @@ test('the breakdown and the maps count the countries by their ISO code, the brea
   writeFileSync(
     csv,
     [
-      '"city","city_ascii","lat","lng","country","iso2","iso3","population"',
-      '"Boston","Boston","42.36","-71.06","United States","US","USA","1000"',
-      '"Denver","Denver","39.74","-104.99","United States","US","USA","1000"',
-      '"Austin","Austin","30.27","-97.74","USA","US","USA","1000"',
+      '"city","city_ascii","lat","lng","country","iso2","iso3","admin_name","population"',
+      '"Boston","Boston","42.36","-71.06","United States","US","USA","","1000"',
+      '"Denver","Denver","39.74","-104.99","United States","US","USA","","1000"',
+      '"Austin","Austin","30.27","-97.74","USA","US","USA","","1000"',
     ].join('\n'),
   );
   importCities(bot.db, csv, bot.clock.now());
