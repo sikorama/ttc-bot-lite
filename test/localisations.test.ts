@@ -328,8 +328,8 @@ test('importing the cities file again replaces the previous import', async () =>
 
   const count = importCities(bot.db, SAMPLE, bot.clock.now());
 
-  assert.equal(count, 29);
-  assert.deepEqual(await bot.sql('SELECT count(*) AS n FROM cities'), [{ n: 29 }]);
+  assert.equal(count, 38);
+  assert.deepEqual(await bot.sql('SELECT count(*) AS n FROM cities'), [{ n: 38 }]);
 });
 
 test('a lone name that is a country means the country, or its city of that name', async () => {
@@ -443,4 +443,82 @@ test('without a comma, usual country names and a « the » before the country ar
     'amsterdam the netherlands': ['Amsterdam', 'NL'],
     'not telling us': [null, null],
   });
+});
+
+test('country names in the languages of the viewers are understood, unless a city has that name', async () => {
+  const bot = await botWithCities();
+
+  assert.deepEqual(await placesFor(bot, ['Brasil', 'curitiba brasil', 'Berlin, Deutschland', 'lyon frankreich', 'franca', 'genève, suisse', 'lisboa']), {
+    Brasil: [null, 'BR'],
+    'curitiba brasil': ['Curitiba', 'BR'],
+    'Berlin, Deutschland': ['Berlin', 'DE'],
+    'lyon frankreich': ['Lyon', 'FR'],
+    franca: ['Franca', 'BR'],
+    'genève, suisse': ['Geneva', 'CH'],
+    lisboa: ['Lisbon', 'PT'],
+  });
+});
+
+test('the country can come first, then the region and the city, however they are separated', async () => {
+  const bot = await botWithCities();
+
+  assert.deepEqual(await placesFor(bot, ['germany, berlin', 'france lyon', 'brasil/paraná/curitiba', 'canada - nova scotia - halifax', 'france bretagne', 'jersey shore']), {
+    'germany, berlin': ['Berlin', 'DE'],
+    'france lyon': ['Lyon', 'FR'],
+    'brasil/paraná/curitiba': ['Curitiba', 'BR'],
+    'canada - nova scotia - halifax': ['Halifax', 'CA'],
+    'france bretagne': [null, 'FR'],
+    'jersey shore': [null, null],
+  });
+});
+
+test('a region, by name or code, tells cities of the same name apart; alone, it gives its country', async () => {
+  const bot = await botWithCities();
+  const latitude = async (text: string) => {
+    await bot.message(alice, `!from ${text}`);
+    return (await localisations(bot))[0]!.latitude;
+  };
+
+  assert.equal(await latitude('austin minnesota'), 43.6718);
+  assert.equal(await latitude('Austin, TX'), 30.2672);
+  assert.equal(await latitude('austin mn usa'), 43.6718);
+  assert.equal(await latitude('usa/minnesota/austin'), 43.6718);
+  assert.equal(await latitude('usa, austin, minnesota'), 43.6718);
+  assert.deepEqual(await placesFor(bot, ['halifax nova scotia canada', 'curitiba pr brasil', 'franca sp', 'texas', 'lake milton minnesota', 'tx', 'three corners brasil', 'maryland', 'fijnaart, the netherlands']), {
+    'halifax nova scotia canada': ['Halifax', 'CA'],
+    'curitiba pr brasil': ['Curitiba', 'BR'],
+    'franca sp': ['Franca', 'BR'],
+    texas: [null, 'US'],
+    'lake milton minnesota': [null, 'US'],
+    tx: [null, null],
+    'three corners brasil': [null, 'BR'],
+    maryland: [null, 'US'],
+    'fijnaart, the netherlands': [null, 'NL'],
+  });
+});
+
+test('a command typed after the place is not part of it', async () => {
+  const bot = await botWithCities();
+
+  assert.deepEqual(await placesFor(bot, ['usa !show', 'Berlin !show']), { 'usa !show': [null, 'US'], 'Berlin !show': ['Berlin', 'DE'] });
+});
+
+test('a localisation with only its country is searched again too, and kept unless a city is found', async () => {
+  const bot = await botWithCities();
+  await bot.message(alice, '!from halifax nova scotia canada');
+  await bot.message({ id: '1002', login: 'bob' }, '!from canada');
+  bot.db.exec("UPDATE localisations SET city = NULL, latitude = NULL, longitude = NULL, country = 'Canada', iso2 = 'CA'");
+
+  assert.deepEqual(await bot.core.callTool('retry_localisations', {}), { tried: 2, cities: 1, countries: 0 });
+
+  assert.deepEqual((await localisations(bot)).map((l) => [l.city, l.iso2]), [['Halifax', 'CA'], [null, 'CA']]);
+});
+
+test('!from leaves a trace in the log, without the place', async () => {
+  const bot = await botWithCities();
+  await bot.message(alice, '!from Berlin');
+  await bot.message(alice, '!from Brasil');
+  await bot.message(alice, '!from my sofa');
+
+  assert.deepEqual(bot.logs, ['Localisation of alice: city found', 'Localisation of alice: country found', 'Localisation of alice: not found']);
 });

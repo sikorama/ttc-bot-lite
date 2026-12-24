@@ -13,7 +13,7 @@ export function searchKey(text: string): string {
     .trim();
 }
 
-const COLUMNS = ['city', 'city_ascii', 'lat', 'lng', 'country', 'iso2', 'iso3', 'population'] as const;
+const COLUMNS = ['city', 'city_ascii', 'lat', 'lng', 'country', 'iso2', 'iso3', 'admin_name', 'population'] as const;
 
 /**
  * Replaces the cities table with the content of a simplemaps "World Cities
@@ -28,9 +28,9 @@ export function importCities(db: Database.Database, csvPath: string, now: number
   const importedAt = new Date(now).toISOString();
   const insert = db.prepare(
     `INSERT INTO cities (city, city_key, ascii_key, latitude, longitude, country, country_key,
-                         iso2, iso3, population, imported_at)
+                         iso2, iso3, region_key, population, imported_at)
      VALUES (@city, @cityKey, @asciiKey, @latitude, @longitude, @country, @countryKey,
-             @iso2, @iso3, @population, @importedAt)`,
+             @iso2, @iso3, @regionKey, @population, @importedAt)`,
   );
   db.transaction(() => {
     db.prepare('DELETE FROM cities').run();
@@ -47,6 +47,7 @@ export function importCities(db: Database.Database, csvPath: string, now: number
         countryKey: searchKey(get('country')),
         iso2: get('iso2'),
         iso3: get('iso3'),
+        regionKey: searchKey(get('admin_name')),
         population,
         importedAt,
       });
@@ -85,18 +86,95 @@ const COUNTRY_ALIASES = new Map(Object.entries({
   'czech republic': 'cz',
   bahamas: 'bs',
   gambia: 'gm',
+  korea: 'kr',
+  czech: 'cz',
+  netherland: 'nl',
+  america: 'us',
+  'u s': 'us',
 }));
 
-/** Countries that are also a US state: after an unknown city, they may be either. */
-const AMBIGUOUS_COUNTRIES = ['georgia'];
+/** Country names in the languages the viewers write in, mapped to their ISO code. */
+const TRANSLATED_COUNTRIES = new Map<string, string>();
+for (const language of ['de', 'fr', 'es', 'pt', 'it', 'nl']) {
+  const names = new Intl.DisplayNames([language], { type: 'region', fallback: 'none' });
+  const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+  for (const code of letters.flatMap((a) => letters.map((b) => a + b))) {
+    // Codes of former countries (DD, SU) are turned into today's.
+    const current = new Intl.Locale(`und-${code}`).region;
+    const name = current === code ? names.of(code) : undefined;
+    if (name) TRANSLATED_COUNTRIES.set(searchKey(name), code.toLowerCase());
+  }
+}
+
+/** Cities the file names in English, as viewers from there write them. */
+const CITY_ALIASES = new Map(Object.entries({
+  'new york city': 'new york',
+  nyc: 'new york',
+  lisboa: 'lisbon',
+  oporto: 'porto',
+  bruxelles: 'brussels',
+  anvers: 'antwerp',
+  geneve: 'geneva',
+  firenze: 'florence',
+  roma: 'rome',
+  milano: 'milan',
+  napoli: 'naples',
+  torino: 'turin',
+  venezia: 'venice',
+  munchen: 'munich',
+  koln: 'cologne',
+  wien: 'vienna',
+  praha: 'prague',
+  warszawa: 'warsaw',
+  kiev: 'kyiv',
+}));
+
+/** Region codes viewers use, by country; the file only has the names. */
+const REGION_CODES: Record<string, Record<string, string>> = {
+  us: {
+    al: 'alabama', ak: 'alaska', az: 'arizona', ar: 'arkansas', ca: 'california', co: 'colorado', ct: 'connecticut',
+    de: 'delaware', dc: 'district of columbia', fl: 'florida', ga: 'georgia', hi: 'hawaii', id: 'idaho', il: 'illinois',
+    in: 'indiana', ia: 'iowa', ks: 'kansas', ky: 'kentucky', la: 'louisiana', me: 'maine', md: 'maryland',
+    ma: 'massachusetts', mi: 'michigan', mn: 'minnesota', ms: 'mississippi', mo: 'missouri', mt: 'montana',
+    ne: 'nebraska', nv: 'nevada', nh: 'new hampshire', nj: 'new jersey', nm: 'new mexico', ny: 'new york',
+    nc: 'north carolina', nd: 'north dakota', oh: 'ohio', ok: 'oklahoma', or: 'oregon', pa: 'pennsylvania',
+    ri: 'rhode island', sc: 'south carolina', sd: 'south dakota', tn: 'tennessee', tx: 'texas', ut: 'utah',
+    vt: 'vermont', va: 'virginia', wa: 'washington', wv: 'west virginia', wi: 'wisconsin', wy: 'wyoming',
+  },
+  br: {
+    ac: 'acre', al: 'alagoas', ap: 'amapa', am: 'amazonas', ba: 'bahia', ce: 'ceara', df: 'distrito federal',
+    es: 'espirito santo', go: 'goias', ma: 'maranhao', mt: 'mato grosso', ms: 'mato grosso do sul', mg: 'minas gerais',
+    pa: 'para', pb: 'paraiba', pr: 'parana', pe: 'pernambuco', pi: 'piaui', rj: 'rio de janeiro',
+    rn: 'rio grande do norte', rs: 'rio grande do sul', ro: 'rondonia', rr: 'roraima', sc: 'santa catarina',
+    sp: 'sao paulo', se: 'sergipe', to: 'tocantins',
+  },
+};
+
+const US_STATES = new Set(Object.values(REGION_CODES.us!));
+
+/**
+ * Countries whose name is also something else: a US state, or the start of a
+ * city's name ("jersey city"). They do not give a country without its city.
+ */
+const AMBIGUOUS_COUNTRIES = ['georgia', 'jersey'];
 
 /** Country codes that are also the code of a US state. */
 const US_STATE_CODES = new Set(
   'al ar az ca co de ga id il in ky la ma md me mn mo ms mt nc ne pa sc sd tn va'.split(' '),
 );
 
-function countryCondition(key: string): { countryKey: string } {
-  return { countryKey: COUNTRY_ALIASES.get(key) ?? key };
+/** The ISO code of a country name the file does not use. A translated one gives way to a city: « Franca », « Granada ». */
+function countryAlias(db: Database.Database, key: string): string | undefined {
+  const translated = TRANSLATED_COUNTRIES.get(key);
+  return COUNTRY_ALIASES.get(key) ?? (translated && !isCityName(db, key) ? translated : undefined);
+}
+
+function isCityName(db: Database.Database, key: string): boolean {
+  return db.prepare('SELECT 1 FROM cities WHERE city_key = @key OR ascii_key = @key LIMIT 1').get({ key }) !== undefined;
+}
+
+function countryCondition(db: Database.Database, key: string): { countryKey: string } {
+  return { countryKey: countryAlias(db, key) ?? key };
 }
 
 /**
@@ -104,24 +182,130 @@ function countryCondition(key: string): { countryKey: string } {
  * city in the country, else the city alone (most populous of that name),
  * else the country alone. A lone name that is a country ("USA", "Luxembourg")
  * is read as the country, so the city of that name is only looked for there.
- * Without a comma, the last words can be the country ("paris france").
+ * Without a comma, the last words can be the country ("paris france"). When
+ * that gives no city, a region is looked for ("austin tx"), then a country
+ * written first ("germany, berlin").
  */
 export function geocode(db: Database.Database, text: string): Place {
+  // "usa !show": a command typed on the same line.
+  const typed = text.replace(/\s+!\s*[a-z].*$/is, '');
+  const place = findCityThenCountry(db, typed);
+  if (place?.city) return place;
+  const words = searchKey(typed).split(' ');
+  const inRegion = findInRegion(db, words);
+  if (inRegion?.city) return inRegion;
+  const countryFirst = findCountryFirst(db, typed, words);
+  if (countryFirst?.city) return countryFirst;
+  return place ?? inRegion ?? countryFirst ?? NOT_FOUND;
+}
+
+function findCityThenCountry(db: Database.Database, text: string): Place | undefined {
   // "<city>, <region>, <country>": the city comes first, the country last.
   const parts = text.split(',');
   const cityKey = searchKey(parts[0]);
   if (parts.length === 1) {
     const country = findCountry(db, cityKey);
     if (country) return findCity(db, cityKey, cityKey) ?? country;
-    return findCity(db, cityKey) ?? findWithoutComma(db, cityKey) ?? NOT_FOUND;
+    return findCity(db, cityKey) ?? findWithoutComma(db, cityKey);
   }
-  const countryKey = searchKey(parts[parts.length - 1]);
+  const countryKey = searchKey(parts[parts.length - 1]).replace(/^the /, '');
   return (
     findCity(db, cityKey, countryKey) ??
-    findCity(db, cityKey) ??
-    findCountry(db, countryKey) ??
-    NOT_FOUND
+    // "usa, texas" is not the city of Usa, in Japan.
+    findCity(db, cityKey, isLoneCountry(db, cityKey) ? cityKey : undefined) ??
+    findCountry(db, countryKey)
   );
+}
+
+/**
+ * "<city> <region>", with or without the country after it: the city in that
+ * region, else the country of the region when a single one has it.
+ */
+function findInRegion(db: Database.Database, words: string[]): Place | undefined {
+  for (let end = words.length; end > 0; end--) {
+    const country = end < words.length ? findCountry(db, words.slice(end).join(' ')) : undefined;
+    if (end < words.length && !country) continue;
+    for (let i = 1; i < end; i++) {
+      const city = findCityInRegion(db, words.slice(0, i).join(' '), words.slice(i, end).join(' '), country?.iso2 ?? null);
+      if (city) return city;
+    }
+  }
+  for (let i = 0; i < words.length; i++) {
+    const country = countryOfRegion(db, words.slice(i).join(' '));
+    if (country) return country;
+  }
+  return undefined;
+}
+
+function findCityInRegion(db: Database.Database, cityKey: string, region: string, iso2: string | null): Place | undefined {
+  const codes = Object.entries(REGION_CODES).flatMap(([country, regions]) =>
+    Object.hasOwn(regions, region) ? [{ country, regionKey: regions[region]! }] : [],
+  );
+  const find = db.prepare(
+    `SELECT city, country, iso2, latitude, longitude FROM cities
+     WHERE (city_key = @cityKey OR ascii_key = @cityKey) AND region_key = @regionKey
+       AND (@iso2 IS NULL OR iso2 = @iso2)
+     ORDER BY population IS NULL, population DESC LIMIT 1`,
+  );
+  for (const name of [cityKey, CITY_ALIASES.get(cityKey)]) {
+    if (name === undefined) continue;
+    const byName = find.get({ cityKey: name, regionKey: region, iso2 }) as Place | undefined;
+    if (byName) return byName;
+    for (const { country, regionKey } of codes) {
+      if (iso2 !== null && iso2.toLowerCase() !== country) continue;
+      const byCode = find.get({ cityKey: name, regionKey, iso2: country.toUpperCase() }) as Place | undefined;
+      if (byCode) return byCode;
+    }
+  }
+  return undefined;
+}
+
+/** The country of a region, by its name: the US for a state, else the only country with a region of that name. */
+function countryOfRegion(db: Database.Database, regionKey: string): Place | undefined {
+  if (regionKey === '') return undefined;
+  const countries = db
+    .prepare('SELECT DISTINCT country, iso2 FROM cities WHERE region_key = ? LIMIT 2')
+    .all(regionKey) as { country: string; iso2: string }[];
+  if (countries.length > 1 && US_STATES.has(regionKey)) return findCountry(db, 'us');
+  return countries.length === 1 ? { ...NOT_FOUND, ...countries[0]! } : undefined;
+}
+
+/**
+ * "<country> <region> <city>": the city in that region, else the last part that
+ * is a city of that country, else the country alone. An ISO code does not count as a country here.
+ */
+function findCountryFirst(db: Database.Database, text: string, words: string[]): Place | undefined {
+  for (let i = words.length - 1; i > 0; i--) {
+    const countryKey = words.slice(0, i).join(' ');
+    const country = findCountry(db, countryKey);
+    if (!country || !isCountryName(db, countryKey, country)) continue;
+    const rest = words.slice(i);
+    for (let j = 1; j < rest.length; j++) {
+      const [start, end] = [rest.slice(0, j).join(' '), rest.slice(j).join(' ')];
+      const city = findCityInRegion(db, end, start, country.iso2) ?? findCityInRegion(db, start, end, country.iso2);
+      if (city) return city;
+    }
+    const parts = text.split(/[,/;]|\s-\s/).map(searchKey).filter(Boolean);
+    const candidates =
+      parts.length > 1 ? parts.slice(1).reverse() : rest.map((_, from) => rest.slice(from).join(' '));
+    for (const candidate of candidates) {
+      const city = findCity(db, candidate, countryKey);
+      if (city) return city;
+    }
+    return AMBIGUOUS_COUNTRIES.includes(countryKey) ? undefined : country;
+  }
+  return undefined;
+}
+
+/** Whether a text is the name of a country. */
+function isLoneCountry(db: Database.Database, key: string): boolean {
+  const country = findCountry(db, key);
+  return country !== undefined && isCountryName(db, key, country);
+}
+
+/** Whether a key found as a country is its name, not its ISO code. */
+function isCountryName(db: Database.Database, key: string, country: Place): boolean {
+  return countryAlias(db, key) !== undefined || key === searchKey(country.country!);
 }
 
 /**
@@ -141,8 +325,7 @@ function findWithoutComma(db: Database.Database, key: string): Place | undefined
     const city = findCity(db, cityKey, countryKey);
     if (city && US_STATE_CODES.has(countryKey) && hasLargerUsCity(db, cityKey, countryKey)) continue;
     if (city) return city;
-    const isName = COUNTRY_ALIASES.has(countryKey) || countryKey === searchKey(country.country!);
-    if (isName && !AMBIGUOUS_COUNTRIES.includes(countryKey)) countryAlone ??= country;
+    if (isCountryName(db, countryKey, country) && !AMBIGUOUS_COUNTRIES.includes(countryKey)) countryAlone ??= country;
   }
   return countryAlone;
 }
@@ -155,7 +338,7 @@ function findCountry(db: Database.Database, countryKey: string): Place | undefin
        WHERE country_key = @countryKey OR lower(iso2) = @countryKey OR lower(iso3) = @countryKey
        LIMIT 1`,
     )
-    .get(countryCondition(countryKey)) as { country: string; iso2: string } | undefined;
+    .get(countryCondition(db, countryKey)) as { country: string; iso2: string } | undefined;
   return country && { ...NOT_FOUND, ...country };
 }
 
@@ -174,6 +357,12 @@ function hasLargerUsCity(db: Database.Database, cityKey: string, countryCode: st
 
 /** The most populous city of that name, in that country when one is given. */
 function findCity(db: Database.Database, cityKey: string, countryKey?: string): Place | undefined {
+  const city = findCityNamed(db, cityKey, countryKey);
+  const alias = CITY_ALIASES.get(cityKey);
+  return city ?? (alias === undefined ? undefined : findCityNamed(db, alias, countryKey));
+}
+
+function findCityNamed(db: Database.Database, cityKey: string, countryKey?: string): Place | undefined {
   return db
     .prepare(
       `SELECT city, country, iso2, latitude, longitude FROM cities
@@ -182,7 +371,7 @@ function findCity(db: Database.Database, cityKey: string, countryKey?: string): 
               OR lower(iso2) = @countryKey OR lower(iso3) = @countryKey)
        ORDER BY population IS NULL, population DESC LIMIT 1`,
     )
-    .get({ cityKey, ...(countryKey === undefined ? { countryKey: null } : countryCondition(countryKey)) }) as
+    .get({ cityKey, ...(countryKey === undefined ? { countryKey: null } : countryCondition(db, countryKey)) }) as
       | Place
       | undefined;
 }
@@ -215,6 +404,12 @@ export const geocoding: Feature = {
       id: 'geocoding-002',
       sql: `CREATE INDEX cities_iso2 ON cities (lower(iso2));
       CREATE INDEX cities_iso3 ON cities (lower(iso3));`,
+    },
+    {
+      id: 'geocoding-003',
+      // Empty until the cities file is imported again: regions are then not looked for.
+      sql: `ALTER TABLE cities ADD COLUMN region_key TEXT;
+      CREATE INDEX cities_region_key ON cities (region_key);`,
     },
   ],
 };

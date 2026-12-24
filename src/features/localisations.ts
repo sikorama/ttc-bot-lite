@@ -35,9 +35,9 @@ function describe(l: Localisation): string {
 
 /**
  * Records (or replaces) a viewer's localisation from the text they typed,
- * declared at `declaredAt` (ISO date).
+ * declared at `declaredAt` (ISO date), and returns the place found.
  */
-export function setLocalisation(db: Database.Database, viewerId: string, rawText: string, declaredAt: string): void {
+export function setLocalisation(db: Database.Database, viewerId: string, rawText: string, declaredAt: string): Place {
   const place = geocode(db, rawText);
   db
     .prepare(
@@ -49,22 +49,26 @@ export function setLocalisation(db: Database.Database, viewerId: string, rawText
          declared_at = excluded.declared_at`,
     )
     .run({ viewerId, rawText, ...place, declaredAt });
+  return place;
 }
 
-/** Searches again the places never found, for a better search or a new cities file. */
+/**
+ * Searches again the places without a city, for a better search or a new cities
+ * file. A country already found is kept unless a city is.
+ */
 function retryLocalisations(db: Database.Database): { tried: number; cities: number; countries: number } {
   const missing = db
-    .prepare('SELECT viewer_id AS viewerId, raw_text AS rawText FROM localisations WHERE country IS NULL')
-    .all() as { viewerId: string; rawText: string }[];
+    .prepare('SELECT viewer_id AS viewerId, raw_text AS rawText, country FROM localisations WHERE city IS NULL')
+    .all() as { viewerId: string; rawText: string; country: string | null }[];
   const update = db.prepare(
     `UPDATE localisations SET city = @city, country = @country, iso2 = @iso2, latitude = @latitude, longitude = @longitude
      WHERE viewer_id = @viewerId`,
   );
   const result = { tried: missing.length, cities: 0, countries: 0 };
   db.transaction(() => {
-    for (const { viewerId, rawText } of missing) {
+    for (const { viewerId, rawText, country } of missing) {
       const place = geocode(db, rawText);
-      if (!place.country) continue;
+      if (!place.city && (country || !place.country)) continue;
       update.run({ viewerId, ...place });
       if (place.city) result.cities++;
       else result.countries++;
@@ -94,7 +98,9 @@ function onFrom(event: ChatMessage, rest: string, ctx: Context): void {
   }
   const place = typedPlace(text);
   if (!viewerId || !place) return;
-  setLocalisation(ctx.db, viewerId, place, ctx.nowIso());
+  const found = setLocalisation(ctx.db, viewerId, place, ctx.nowIso());
+  const login = target ? target[1]!.toLowerCase() : event.viewer.login;
+  ctx.log(`Localisation of ${login}: ${found.city ? 'city found' : found.country ? 'country found' : 'not found'}`);
 }
 
 /** Erases a viewer's localisation; true when there was one. */
@@ -217,8 +223,8 @@ export const localisations: Feature = {
     },
     retry_localisations: {
       description:
-        'Searches again the place of every localisation without a country, after a better search or a new cities file. ' +
-        'Those already found are left as they are. Returns how many were tried, and how many got a city or only a country.',
+        'Searches again the place of every localisation without a city, after a better search or a new cities file. ' +
+        'A country already found is kept unless a city is found. Returns how many were tried, and how many got a city, or a country they did not have.',
       inputSchema: { type: 'object', properties: {} },
       run: (_args, ctx) => retryLocalisations(ctx.db),
     },
