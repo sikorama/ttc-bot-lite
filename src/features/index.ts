@@ -38,6 +38,7 @@ export const features: Feature[] = [
   interpellations,
   salutations,
   shoutouts,
-  streamSummaries,
+  // Before the stream summary, whose failure would keep the stream's end from it; it posts later.
   youtubeSupports,
+  streamSummaries,
 ];

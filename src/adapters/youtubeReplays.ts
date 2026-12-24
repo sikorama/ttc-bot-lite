@@ -239,12 +239,18 @@ export function youtubeReplays(options: { channelId: string; log(message: string
       if (ids.length === 0) throw new Error('YouTube: no live on the page of the channel');
       const lives: YoutubeLive[] = [];
       for (const videoId of ids) {
-        const html = await getPage(`/watch?v=${videoId}`);
-        const times = liveTimes(html);
-        if (!times) throw new Error(`YouTube: no start time on the page of ${videoId}`);
-        if (times.end !== null && times.end < from - SLACK_MS) return lives;
-        if (times.start >= to || (times.end !== null && times.end <= from)) continue;
-        lives.push({ videoId, supports: times.end === null ? null : await readChat(html, times.start) });
+        try {
+          const html = await getPage(`/watch?v=${videoId}`);
+          const times = liveTimes(html);
+          if (!times) throw new Error('no start time on its page');
+          if (times.end !== null && times.end < from - SLACK_MS) return lives;
+          if (times.start >= to || (times.end !== null && times.end <= from)) continue;
+          lives.push({ videoId, supports: times.end === null ? null : await readChat(html, times.start) });
+        } catch (error) {
+          // The other lives are still worth reading.
+          options.log(`YouTube: live ${videoId} not read (${(error as Error).message})`);
+          lives.push({ videoId, supports: null });
+        }
       }
       // The page lists the last lives only: an older stream may have lives beyond it.
       throw new Error('YouTube: the stream is too old for the page of the channel');

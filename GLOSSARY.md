@@ -40,6 +40,10 @@ _Avoid_ : giftsub, subgift
 Contribution payante reçue dans le chat YouTube de la chaîne (abonnement payant, Super Chat, Super Sticker, cadeau en Jewels), au nom d'une chaîne YouTube et non d'un viewer.
 _Avoid_ : don YouTube, sponsor
 
+**Live YouTube** :
+Diffusion de la chaîne sur YouTube, avec son propre chat ; un stream peut en avoir plusieurs, en parallèle ou à la suite.
+_Avoid_ : stream YouTube, vidéo
+
 ## Messages du bot
 
 **Salutation** :

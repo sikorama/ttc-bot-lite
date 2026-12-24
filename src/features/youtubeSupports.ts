@@ -135,7 +135,7 @@ const LINES: Record<YoutubeSupportType, Line> = {
   superChat: paid('Super Chats'),
   superSticker: paid('Super Stickers'),
   jewels: {
-    label: 'Gifts',
+    label: 'Jewels gifts',
     total: (totals) => String(sum(totals, (t) => t.quantity ?? 0)),
     entries: (totals) => {
       const quantity = (t: YoutubeSupportTotal) => t.quantity ?? 0;
@@ -162,12 +162,29 @@ function buildMessage(ctx: Context, stream: ClosedStream): string | null {
 }
 
 /**
+ * The supports of a live that count for a stream: a live may start before it,
+ * end after it, or run through several streams when Twitch alone drops.
+ */
+function shareOf(ctx: Context, stream: ClosedStream): [from: number, to: number] {
+  const { previousEnd, nextStart } = ctx.db
+    .prepare(
+      `SELECT (SELECT max(closed_at) FROM streams WHERE id < @id) AS previousEnd,
+              (SELECT min(started_at) FROM streams WHERE id > @id) AS nextStart`,
+    )
+    .get({ id: stream.id }) as { previousEnd: string | null; nextStart: string | null };
+  return [previousEnd ? Date.parse(previousEnd) : -Infinity, nextStart ? Date.parse(nextStart) : Infinity];
+}
+
+/**
  * Reads the YouTube chats of a stream and records their supports. Returns the
  * lives whose replay cannot be read yet, and whether any live was found.
  */
 async function readChats(ctx: Context, stream: ClosedStream): Promise<{ found: boolean; unreadable: string[] }> {
   const lives = await ctx.youtube.livesDuring(Date.parse(stream.startedAt), Date.parse(stream.endedAt));
-  for (const { videoId, supports } of lives) if (supports) record(ctx, stream.id, videoId, supports);
+  const [from, to] = shareOf(ctx, stream);
+  for (const { videoId, supports } of lives) {
+    if (supports) record(ctx, stream.id, videoId, supports.filter((s) => s.receivedAt >= from && s.receivedAt < to));
+  }
   return {
     found: lives.length > 0,
     unreadable: lives.filter((l) => l.supports === null).map((l) => `https://www.youtube.com/watch?v=${l.videoId}`),
@@ -178,8 +195,28 @@ function isDone(ctx: Context, stream: ClosedStream): boolean {
   return ctx.db.prepare('SELECT 1 FROM youtube_readings WHERE stream_id = ?').get(stream.id) !== undefined;
 }
 
-function markDone(ctx: Context, stream: ClosedStream): void {
-  ctx.db.prepare('INSERT OR IGNORE INTO youtube_readings (stream_id, done_at) VALUES (?, ?)').run(stream.id, ctx.nowIso());
+/** Marks a stream's reading as done; false when it already was. */
+function markDone(ctx: Context, stream: ClosedStream): boolean {
+  const { changes } = ctx.db
+    .prepare('INSERT OR IGNORE INTO youtube_readings (stream_id, done_at) VALUES (?, ?)')
+    .run(stream.id, ctx.nowIso());
+  return changes === 1;
+}
+
+/**
+ * Posts the message of a stream not done yet. It is marked done first, so the
+ * automatic reading and the MCP tool cannot both post it, and is to do again if
+ * Discord refuses. Returns false when the other one got there first.
+ */
+async function postOnce(ctx: Context, stream: ClosedStream, message: string | null): Promise<boolean> {
+  if (!markDone(ctx, stream)) return false;
+  try {
+    if (message !== null) await ctx.discord.send(message);
+    return true;
+  } catch (error) {
+    ctx.db.prepare('DELETE FROM youtube_readings WHERE stream_id = ?').run(stream.id);
+    throw error;
+  }
 }
 
 /** Reads the chats and posts the message; returns what is missing, or null when it is done. */
@@ -188,11 +225,7 @@ async function attempt(ctx: Context, stream: ClosedStream): Promise<string | nul
     const { found, unreadable } = await readChats(ctx, stream);
     if (!found) return 'no live found';
     if (unreadable.length > 0) return `chat replay not available: ${unreadable.join(', ')}`;
-    // The MCP tool may have posted it while the chats were being read.
-    if (isDone(ctx, stream)) return null;
-    const message = buildMessage(ctx, stream);
-    if (message !== null) await ctx.discord.send(message);
-    markDone(ctx, stream);
+    await postOnce(ctx, stream, buildMessage(ctx, stream));
     return null;
   } catch (error) {
     return (error as Error).message;
@@ -231,6 +264,7 @@ async function readTool(args: Record<string, unknown>, ctx: Context) {
     .prepare(`${CLOSED_STREAMS} AND (@streamId IS NULL OR id = @streamId) ORDER BY id DESC LIMIT 1`)
     .get({ streamId }) as ClosedStream | undefined;
   if (!stream) throw new ToolError('No closed stream with this id');
+  const alreadyDone = isDone(ctx, stream);
   const { found, unreadable } = await readChats(ctx, stream);
   if (publish === true && (!found || unreadable.length > 0)) {
     throw new ToolError(`Not posted, the list is incomplete: ${unreadable.join(', ') || 'no YouTube live found'}`);
@@ -238,8 +272,9 @@ async function readTool(args: Record<string, unknown>, ctx: Context) {
   const text = buildMessage(ctx, stream);
   const published = publish === true && text !== null;
   if (published) {
-    await ctx.discord.send(text);
-    markDone(ctx, stream);
+    // Asked for again on purpose once done; otherwise the automatic reading may be posting it.
+    if (alreadyDone) await ctx.discord.send(text);
+    else if (!(await postOnce(ctx, stream, text))) throw new ToolError('Not posted: the bot has already posted it meanwhile');
   }
   return { streamId: stream.id, startedAt: stream.startedAt, livesFound: found, unreadable, text, published };
 }
@@ -252,7 +287,7 @@ export const youtubeSupports: Feature = {
       id: 'youtube-supports-001',
       sql: `CREATE TABLE youtube_supports (
         id TEXT PRIMARY KEY,
-        stream_id INTEGER NOT NULL,
+        stream_id INTEGER NOT NULL REFERENCES streams (id),
         video_id TEXT NOT NULL,
         type TEXT NOT NULL,
         received_at TEXT NOT NULL,
@@ -266,17 +301,18 @@ export const youtubeSupports: Feature = {
       );
       CREATE INDEX youtube_supports_received_at ON youtube_supports (received_at);
       CREATE TABLE youtube_readings (
-        stream_id INTEGER PRIMARY KEY,
+        stream_id INTEGER PRIMARY KEY REFERENCES streams (id),
         done_at TEXT NOT NULL
-      );`,
+      );
+      -- The streams closed before the bot read YouTube are not waiting for a reading.
+      INSERT INTO youtube_readings (stream_id, done_at) SELECT id, closed_at FROM streams WHERE closed_at IS NOT NULL;`,
     },
   ],
-  /** Readings left waiting by a previous run resume. */
+  /** Readings left waiting by a previous run resume; past their time, they get one last try. */
   start(ctx) {
-    const since = new Date(ctx.clock.now() - GIVE_UP_MS).toISOString();
     const waiting = ctx.db
-      .prepare(`${CLOSED_STREAMS} AND closed_at > ? AND id NOT IN (SELECT stream_id FROM youtube_readings)`)
-      .all(since) as ClosedStream[];
+      .prepare(`${CLOSED_STREAMS} AND id NOT IN (SELECT stream_id FROM youtube_readings)`)
+      .all() as ClosedStream[];
     for (const stream of waiting) planReading(ctx, stream);
   },
   on: {

@@ -88,7 +88,7 @@ test('each type of YouTube support has its line, with its total', async () => {
       '- **Milestones (2)**: gus (14 months), fay (6 months)',
       '- **Gifted memberships (5)**: eve ×5',
       '- **Super Stickers (CHF 2.00)**: ann CHF 2.00',
-      '- **Gifts (13)**: ben (Star ×10, Heart ×2), ann (Star)',
+      '- **Jewels gifts (13)**: ben (Star ×10, Heart ×2), ann (Star)',
     ].join('\n'),
   );
 });
@@ -235,4 +235,69 @@ test('a reading published by the tool is not posted again by the automatic one',
   await b.clock.advanceMinutes(60);
 
   assert.equal(youtubeMessages(b).length, 1);
+});
+
+test('a stream summary Discord refuses does not cancel the YouTube reading', async () => {
+  const b = await startTestCore();
+  b.youtube.lives = [live('v1', [superChat('ann', '$', 5)])];
+  await b.observe(true);
+  await b.stayOnline(30);
+  await b.clock.advanceMinutes(15);
+  b.discord.refuseNext('HTTP 500');
+  await assert.rejects(b.observe(false));
+
+  await b.clock.advanceMinutes(1);
+
+  assert.equal(youtubeMessages(b).length, 1);
+});
+
+test('one YouTube live running through two streams gives each stream its own supports', async () => {
+  const b = await startTestCore(); // first stream from 20:00, closed at 20:45
+  await afterStream(b);
+  await b.clock.advanceMinutes(5); // second stream from 20:50, closed at 21:35
+  const at = (time: string) => ({ currency: '$', amount: 5, receivedAt: Date.parse(`2026-01-05T${time}:00Z`) });
+  await b.observe(true);
+  await b.stayOnline(30);
+  b.youtube.lives = [
+    live('v1', [
+      support('superChat', 'early', at('19:55')),
+      support('superChat', 'first', at('20:35')),
+      support('superChat', 'second', at('20:55')),
+    ]),
+  ];
+  for (let i = 0; i < 40; i++) {
+    await b.clock.advanceMinutes(1);
+    await b.observe(false);
+  }
+
+  const messages = youtubeMessages(b);
+  assert.equal(messages.length, 2);
+  assert.ok(messages.some((m) => m.endsWith(': early $5.00, first $5.00')));
+  assert.ok(messages.some((m) => m.endsWith(': second $5.00')));
+});
+
+test('the tool and the automatic reading, running together, post the message once', async () => {
+  const b = await startTestCore();
+  b.youtube.lives = [live('v1', [superChat('ann', '$', 5)])];
+  await afterStream(b);
+
+  const [tool] = await Promise.allSettled([
+    b.core.callTool('read_youtube_supports', { publish: true }),
+    b.clock.advanceMinutes(1),
+  ]);
+
+  assert.equal(youtubeMessages(b).length, 1);
+  if (tool.status === 'rejected') assert.match(String(tool.reason), /already/);
+});
+
+test('a reading left waiting by a long stop of the bot is tried once, and its failure is logged', async () => {
+  const b = await startTestCore();
+  await afterStream(b);
+  b.clock.dropTimers();
+  await b.clock.advanceMinutes(24 * 60);
+  await b.restart();
+  await b.clock.advanceMinutes(300);
+
+  assert.equal(b.youtube.asked.length, 1);
+  assert.match(b.logs.at(-1)!, /gave up/);
 });
