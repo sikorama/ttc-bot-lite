@@ -26,6 +26,10 @@ _Avoid_ : live, session, émission
 Le fait qu'un viewer a écrit au moins un message pendant un stream ; hors stream, il n'y a pas de présence.
 _Avoid_ : join, participation
 
+**Raid** :
+Arrivée sur la chaîne des viewers d'un autre streamer, le raideur, envoyés par lui à la fin de sa propre diffusion.
+_Avoid_ : host
+
 ## Soutiens
 
 **Soutien** :
@@ -62,6 +66,10 @@ _Avoid_ : créneau, moment, période
 Message du bot qui recommande la chaîne d'un autre streamer, déclenché par le `!so` d'un mod ou par un raid.
 _Avoid_ : SO, promo
 
+**Ligne de shoutout** :
+Texte modèle d'un shoutout, commun à tous les streamers qui n'ont pas de ligne de salutation personnelle donnant le lien de leur chaîne.
+_Avoid_ : ligne par défaut, ligne de raid
+
 **Interpellation** :
 Message d'un viewer adressé au bot pendant un stream, parce qu'il le mentionne ou le nomme ; c'est le seul message du chat dont le texte est conservé.
 _Avoid_ : mention, question, ping
@@ -87,8 +95,12 @@ Page locale du propriétaire où il voit les interpellations, valide ou écrit l
 _Avoid_ : interface, dashboard, admin
 
 **Proposition** :
-Texte de réponse suggéré par Claude dans la console, qui n'est envoyé qu'après validation du propriétaire.
+Texte suggéré par Claude dans la console, réponse à une interpellation ou ligne pour un raideur, qui n'est envoyé ou enregistré qu'après validation du propriétaire.
 _Avoid_ : suggestion, brouillon
+
+**Fiche de raideur** :
+Ce que la console montre d'un raideur sans ligne de salutation personnelle donnant le lien de sa chaîne, pour que le propriétaire lui en écrive une.
+_Avoid_ : carte (réservé à la carte des viewers), profil
 
 ## Productions
 
