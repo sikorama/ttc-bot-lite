@@ -36,7 +36,7 @@ test('a stream without support, raid or presence gets a short summary with its d
 const alice = { id: '1001', login: 'alice', displayName: 'Alice' };
 const bob = { id: '1002', login: 'bob', displayName: 'Bob' };
 
-test('the summary counts the viewers present, without naming them',async () => {
+test('the summary counts the viewers present, without naming them', async () => {
   const b = await bot();
   await b.observe(true);
   await b.message(bob, 'hello');
@@ -54,6 +54,7 @@ test('the summary counts the viewers present, without naming them',async () => {
 
 const dave = { id: '3001', login: 'dave_streams', displayName: 'Dave_Streams' };
 const erin = { id: '3002', login: 'erin', displayName: 'Erin' };
+const twitch = { id: '12826', login: 'twitch', displayName: 'Twitch' };
 
 test('the summary lists the raids received during the stream only', async () => {
   const b = await bot();
@@ -87,6 +88,7 @@ test('the summary gives the supports from the start of the stream to its closing
   await b.core.handle({ type: 'gift', gifter: bob, count: 3, tier: '1000', partOfBatch: false });
   await b.core.handle({ type: 'gift', gifter: bob, count: 1, tier: '1000', partOfBatch: false });
   await b.core.handle({ type: 'gift', gifter: null, count: 5, tier: '1000', partOfBatch: false });
+  await b.core.handle({ type: 'gift', gifter: twitch, count: 2, tier: '1000', partOfBatch: false }); // added by Twitch
   await b.core.handle({ type: 'bits', viewer: alice, amount: 100 });
   await b.core.handle({ type: 'bits', viewer: alice, amount: 400 });
   await b.core.handle({ type: 'bits', viewer: bob, amount: 1000 });

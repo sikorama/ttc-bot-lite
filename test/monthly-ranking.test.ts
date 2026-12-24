@@ -5,6 +5,7 @@ import { startTestCore } from './support/harness.ts';
 const alice = { id: '1001', login: 'alice', displayName: 'Alice' };
 const bob = { id: '1002', login: 'bob', displayName: 'Bob' };
 const carol = { id: '1003', login: 'carol', displayName: 'Carol' };
+const twitch = { id: '12826', login: 'twitch', displayName: 'Twitch' };
 
 interface Ranked {
   viewerId: string | null;
@@ -31,6 +32,7 @@ test('the monthly ranking ranks viewers by support category, over the requested 
   await bot.core.handle({ type: 'gift', gifter: bob, count: 5, tier: '1000', partOfBatch: false });
   await bot.core.handle({ type: 'gift', gifter: alice, count: 1, tier: '1000', partOfBatch: false });
   await bot.core.handle({ type: 'gift', gifter: alice, count: 2, tier: '1000', partOfBatch: false });
+  await bot.core.handle({ type: 'gift', gifter: twitch, count: 9, tier: '1000', partOfBatch: false }); // added by Twitch
   await bot.core.handle({ type: 'bits', viewer: alice, amount: 100 });
   await bot.core.handle({ type: 'bits', viewer: bob, amount: 300 });
   await bot.message({ id: '9', login: 'streamelements' }, 'dave just tipped $5.00 PogChamp');

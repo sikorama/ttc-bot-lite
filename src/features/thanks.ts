@@ -3,15 +3,11 @@ import { lastPublished } from './productions.ts';
 import { supportTotals } from './supports.ts';
 import { youtubeSupportTotals } from './youtubeSupports.ts';
 
-/** Twitch's own account, the gifter of the subs it adds to a viewer's batch. */
-const TWITCH_ID = '12826';
-
 /**
  * Data for the next thanks: Twitch supports by viewer and type, then YouTube
- * supports by YouTube channel and type, each with its platform. Anonymous gifts are
- * included but not Twitch's own. With them, the mods seen in the chat (the
- * broadcaster is not thanked),
- * over [periodStart, periodEnd), periodStart being the end of the period of
+ * supports by YouTube channel and type, each with its platform. Anonymous gifts
+ * are included. With them, the mods seen in the chat (the broadcaster is not
+ * thanked), over [periodStart, periodEnd), periodStart being the end of the period of
  * the last published thanks. The bot does not write the thanks: the MCP
  * client does, and publishes it with publish_production.
  */
@@ -19,7 +15,6 @@ function thanksData(ctx: Context) {
   const periodStart = lastPublished(ctx, 'thanks')?.periodEnd ?? null;
   const periodEnd = ctx.nowIso();
   const supports = supportTotals(ctx.db, periodStart, periodEnd)
-    .filter((support) => support.viewerId !== TWITCH_ID)
     .sort(
       (a, b) =>
         Number(b.anonymous) - Number(a.anonymous) ||

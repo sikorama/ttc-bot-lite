@@ -55,6 +55,9 @@ function recordTip(event: ChatMessage | IgnoredBotMessage, ctx: Context): void {
   });
 }
 
+/** Twitch's own account, the gifter of the subs it adds to a viewer's batch. */
+const TWITCH_ID = '12826';
+
 /** Supports of one type from one viewer (or the anonymous gifts) over a period. */
 export interface SupportTotal {
   type: SupportType;
@@ -76,8 +79,9 @@ export interface SupportTotal {
 /**
  * Supports received in [periodStart, periodEnd) (from the start of the data
  * when periodStart is null), totalled by type and by viewer, anonymous gifts
- * together, in order of first support. Ignored bots are left out. Thanks,
- * monthly ranking and stream summary all count supports through here.
+ * together, in order of first support. Ignored bots and the subs Twitch adds to
+ * a batch are left out. Thanks, monthly ranking and stream summary all count
+ * supports through here.
  */
 export function supportTotals(db: Database.Database, periodStart: string | null, periodEnd: string): SupportTotal[] {
   const rows = db
@@ -93,6 +97,7 @@ export function supportTotals(db: Database.Database, periodStart: string | null,
               max(s.cumulative_months) AS cumulativeMonths
        FROM supports s LEFT JOIN viewers v ON v.id = s.viewer_id
        WHERE (@periodStart IS NULL OR s.received_at >= @periodStart) AND s.received_at < @periodEnd
+         AND s.viewer_id IS NOT '${TWITCH_ID}'
          AND (s.anonymous = 1 OR ${notIgnoredBotSql('coalesce(v.login, s.viewer_login)')})
        GROUP BY s.type, s.anonymous, coalesce(s.viewer_id, s.viewer_login)
        ORDER BY min(s.id)`,
