@@ -8,7 +8,7 @@ La chaîne diffuse en simultané sur Twitch et YouTube, souvent par deux lives Y
 
 ## Solution
 
-Après le compte rendu d'un stream, le bot relit la rediffusion des chats YouTube diffusés pendant ce stream, enregistre les soutiens YouTube et les poste sur Discord dans un second message.
+Après le compte rendu d'un stream, le bot relit la rediffusion des chats YouTube diffusés pendant ce stream, enregistre les soutiens YouTube et les poste sur Discord dans un message à part, sans attendre un compte rendu que Discord aurait refusé.
 
 ## User Stories
 
@@ -42,5 +42,4 @@ Après le compte rendu d'un stream, le bot relit la rediffusion des chats YouTub
 ## Out of Scope
 
 - Lecture en direct, écriture dans le chat YouTube, présences et commandes YouTube.
-- Mise en forme du compte rendu Twitch (`docs/improvements/resume-de-stream.md`).
 - Un soutien relevé après la publication d'un remerciement qui couvre déjà sa date ne revient pas dans le suivant.

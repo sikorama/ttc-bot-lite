@@ -1,4 +1,5 @@
 import type { Context, Feature } from '../core/feature.ts';
+import { PartlySentError } from '../core/ports.ts';
 import { escapeMarkdown } from './discordText.ts';
 import { SUPPORT_TYPES, supportTotals, type SupportTotal, type SupportType } from './supports.ts';
 
@@ -126,14 +127,18 @@ function countPresent(ctx: Context, streamId: number): number {
 const RETRY_MS = 10 * 60_000;
 const GIVE_UP_MS = 180 * 60_000;
 
-/** Posts a summary, and tries again later when Discord refuses it; a restart of the bot ends the tries. */
-async function post(ctx: Context, summary: string, giveUpAt: number): Promise<void> {
+/**
+ * Posts a summary, and tries again later when Discord refuses it, with only
+ * what is left of it; a restart of the bot ends the tries.
+ */
+async function postWithRetry(ctx: Context, summary: string, giveUpAt: number): Promise<void> {
   try {
     await ctx.discord.send(summary);
   } catch (error) {
     const retry = ctx.clock.now() + RETRY_MS <= giveUpAt;
     ctx.log(`Stream summary not posted${retry ? ' yet' : ', gave up'} (${(error as Error).message})`);
-    if (retry) ctx.clock.setTimeout(() => void post(ctx, summary, giveUpAt), RETRY_MS);
+    const left = error instanceof PartlySentError ? error.rest : summary;
+    if (retry) ctx.clock.setTimeout(() => void postWithRetry(ctx, left, giveUpAt), RETRY_MS);
   }
 }
 
@@ -142,7 +147,7 @@ export const streamSummaries: Feature = {
   name: 'streamSummaries',
   on: {
     async streamClosed(event, ctx) {
-      await post(ctx, buildStreamSummary(ctx, event.streamId), ctx.clock.now() + GIVE_UP_MS);
+      await postWithRetry(ctx, buildStreamSummary(ctx, event.streamId), ctx.clock.now() + GIVE_UP_MS);
     },
   },
 };

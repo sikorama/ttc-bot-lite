@@ -1,6 +1,15 @@
 import Database from 'better-sqlite3';
 import { startCore, type Core, type CoreDeps } from '../../src/core/core.ts';
-import type { ChatSender, Clock, DiscordFile, DiscordSender, TimerHandle, YoutubeLive, YoutubeReader } from '../../src/core/ports.ts';
+import {
+  PartlySentError,
+  type ChatSender,
+  type Clock,
+  type DiscordFile,
+  type DiscordSender,
+  type TimerHandle,
+  type YoutubeLive,
+  type YoutubeReader,
+} from '../../src/core/ports.ts';
 import type { ChatMessage } from '../../src/core/events.ts';
 
 const MINUTE = 60_000;
@@ -88,18 +97,18 @@ export class FakeDiscord implements DiscordSender {
   readonly sent: Sent[] = [];
   readonly posts: PostedFiles[] = [];
   readonly #clock: Clock;
-  #refusal: string | undefined;
+  #refusal: Error | undefined;
   constructor(clock: Clock) {
     this.#clock = clock;
   }
-  /** The next send or post fails with this message, as a webhook refusal would. */
-  refuseNext(message: string): void {
-    this.#refusal = message;
+  /** The next send or post fails with this message, as a webhook refusal would; rest: what is left of a text partly posted. */
+  refuseNext(message: string, rest?: string): void {
+    this.#refusal = rest === undefined ? new Error(message) : new PartlySentError(message, rest);
   }
   #refuse(): void {
     const refusal = this.#refusal;
     this.#refusal = undefined;
-    if (refusal !== undefined) throw new Error(refusal);
+    if (refusal !== undefined) throw refusal;
   }
   async send(text: string): Promise<void> {
     this.#refuse();

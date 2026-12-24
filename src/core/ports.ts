@@ -20,8 +20,19 @@ export interface DiscordFile {
   data: Buffer;
 }
 
+/** A text too long for one Discord message was cut, and only its first parts were posted. */
+export class PartlySentError extends Error {
+  /** The text left to post. */
+  readonly rest: string;
+  constructor(message: string, rest: string) {
+    super(message);
+    this.rest = rest;
+  }
+}
+
 /** Posts messages to the channel's Discord (webhook), mentions disabled. */
 export interface DiscordSender {
+  /** Rejects with a PartlySentError when the first parts of a long text are already posted. */
   send(text: string): Promise<void>;
   /** Posts the files in one message, under an optional caption of 2000 characters at most. */
   sendFiles(files: DiscordFile[], caption?: string): Promise<void>;

@@ -84,20 +84,22 @@ export function typedPlace(text: string): string | undefined {
 }
 
 /**
- * !from <place>, or !from @login <place> for a mod. Silent in every case:
- * a refused or unusable command records nothing.
+ * !from <place>, or !from @login <place> for a mod. Silent in the chat in every
+ * case: a refused or unusable command records nothing, and only leaves a log.
  */
 function onFrom(event: ChatMessage, rest: string, ctx: Context): void {
+  const ignored = (reason: string) => ctx.log(`!from of ${event.viewer.login} ignored: ${reason}`);
   let viewerId: string | undefined = event.viewer.id;
   let text = rest;
   const target = /^@(\S+)\s*(.*)$/s.exec(rest);
   if (target) {
-    if (!isMod(ctx.db, event.viewer.id)) return;
+    if (!isMod(ctx.db, event.viewer.id)) return ignored('only a mod can name another viewer');
     viewerId = viewerByLogin(ctx.db, target[1]!)?.id;
     text = target[2]!;
   }
   const place = typedPlace(text);
-  if (!viewerId || !place) return;
+  if (!viewerId) return ignored('unknown viewer');
+  if (!place) return ignored('no place');
   const found = setLocalisation(ctx.db, viewerId, place, ctx.nowIso());
   const login = target ? target[1]!.toLowerCase() : event.viewer.login;
   ctx.log(`Localisation of ${login}: ${found.city ? 'city found' : found.country ? 'country found' : 'not found'}`);

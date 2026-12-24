@@ -151,3 +151,16 @@ test('a summary Discord refuses is posted at a later try, once', async () => {
   assert.equal(summaries(b).length, 1);
   assert.match(summaries(b)[0]!, /^\*\*Stream summary, 2026-01-05 \(50m\)\*\*/);
 });
+
+test('a long summary Discord refuses midway is finished at a later try, without posting its start again', async () => {
+  const b = await bot();
+  await b.observe(true);
+  await b.message(alice, 'hi');
+  await b.stayOnline(50);
+  b.discord.refuseNext('HTTP 500', '**Present**: 1 viewer');
+
+  await closeStream(b);
+  await b.clock.advanceMinutes(10);
+
+  assert.deepEqual(summaries(b), ['**Present**: 1 viewer']);
+});

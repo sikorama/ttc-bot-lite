@@ -4,7 +4,7 @@ import { YOUTUBE_SUPPORT_TYPES, type YoutubeSupport, type YoutubeSupportType } f
 import { escapeMarkdown } from './discordText.ts';
 
 const MINUTE = 60_000;
-/** After the stream closes: first reading, once the stream summary is posted. */
+/** After the stream closes: first reading, once the stream summary had its first try. */
 const FIRST_READING_MS = MINUTE;
 /** YouTube takes a while to make a chat replay available. */
 const RETRY_MS = 10 * MINUTE;

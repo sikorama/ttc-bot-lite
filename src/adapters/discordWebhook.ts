@@ -1,4 +1,4 @@
-import type { DiscordFile, DiscordSender } from '../core/ports.ts';
+import { PartlySentError, type DiscordFile, type DiscordSender } from '../core/ports.ts';
 
 /** Maximum length of a webhook message's content. */
 export const DISCORD_MAX = 2000;
@@ -61,14 +61,20 @@ export function discordWebhook(url: string): DiscordSender {
 
   return {
     async send(text) {
-      for (const content of splitForDiscord(text)) {
-        await post(
-          () => ({
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
-          }),
-          10_000,
-        );
+      const parts = splitForDiscord(text);
+      for (const [n, content] of parts.entries()) {
+        try {
+          await post(
+            () => ({
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
+            }),
+            10_000,
+          );
+        } catch (error) {
+          if (n === 0) throw error;
+          throw new PartlySentError((error as Error).message, parts.slice(n).join('\n'));
+        }
       }
     },
     async sendFiles(files, caption) {

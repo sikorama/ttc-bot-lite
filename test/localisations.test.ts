@@ -328,8 +328,8 @@ test('importing the cities file again replaces the previous import', async () =>
 
   const count = importCities(bot.db, SAMPLE, bot.clock.now());
 
-  assert.equal(count, 38);
-  assert.deepEqual(await bot.sql('SELECT count(*) AS n FROM cities'), [{ n: 38 }]);
+  assert.equal(count, 42);
+  assert.deepEqual(await bot.sql('SELECT count(*) AS n FROM cities'), [{ n: 42 }]);
 });
 
 test('a lone name that is a country means the country, or its city of that name', async () => {
@@ -519,6 +519,46 @@ test('!from leaves a trace in the log, without the place', async () => {
   await bot.message(alice, '!from Berlin');
   await bot.message(alice, '!from Brasil');
   await bot.message(alice, '!from my sofa');
+  await bot.message(alice, '!from');
+  await bot.message(alice, '!from @bob Berlin');
 
-  assert.deepEqual(bot.logs, ['Localisation of alice: city found', 'Localisation of alice: country found', 'Localisation of alice: not found']);
+  assert.deepEqual(bot.logs, [
+    'Localisation of alice: city found',
+    'Localisation of alice: country found',
+    'Localisation of alice: not found',
+    '!from of alice ignored: no place',
+    '!from of alice ignored: only a mod can name another viewer',
+  ]);
+});
+
+test('ordinary words that are also a country or a region somewhere do not give a place', async () => {
+  const bot = await botWithCities();
+
+  assert.deepEqual(await placesFor(bot, ['fantasy island', 'rhode island', 'swimming pool', 'back in the pool', '!!!', '🇧🇷🇧🇷', ', ,']), {
+    'fantasy island': [null, null],
+    'rhode island': [null, 'US'],
+    'swimming pool': [null, null],
+    'back in the pool': [null, null],
+    '!!!': [null, null],
+    '🇧🇷🇧🇷': [null, null],
+    ', ,': [null, null],
+  });
+});
+
+test('a region after a comma, or written first, tells cities of the same name apart too', async () => {
+  const bot = await botWithCities();
+
+  assert.deepEqual(await placesFor(bot, ['Halifax, Nova Scotia', 'Halifax, NS, Canada', 'Paris, Texas', 'Texas, Austin', 'texas austin', 'The Netherlands, Amsterdam', 'florida', 'Paris, France', ', Berlin, Germany']), {
+    'Halifax, Nova Scotia': ['Halifax', 'CA'],
+    'Halifax, NS, Canada': ['Halifax', 'CA'],
+    'Paris, Texas': ['Paris', 'US'],
+    'Texas, Austin': ['Austin', 'US'],
+    'texas austin': ['Austin', 'US'],
+    'The Netherlands, Amsterdam': ['Amsterdam', 'NL'],
+    florida: [null, 'US'],
+    'Paris, France': ['Paris', 'FR'],
+    ', Berlin, Germany': ['Berlin', 'DE'],
+  });
+  await bot.message(alice, '!from Austin, MN, USA');
+  assert.equal((await localisations(bot))[0]!.latitude, 43.6718);
 });
