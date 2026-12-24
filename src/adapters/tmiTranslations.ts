@@ -34,8 +34,7 @@ export const tmiTranslations = {
   },
 
   subscription(_channel: string, _username: string, methods: TmiSubMethods, _msg: string, tags: TmiTags): InputEvent[] {
-    const viewer = noticeViewer(tags);
-    return viewer ? [{ type: 'sub', viewer, tier: tier(tags, methods) }] : [];
+    return sub(tags, methods);
   },
 
   resub(
@@ -54,16 +53,16 @@ export const tmiTranslations = {
 
   /** The recipient of a gifted sub continues it at their own expense. */
   giftpaidupgrade(_channel: string, _username: string, _gifter: string, tags: TmiTags): InputEvent[] {
-    return paidUpgrade(tags);
+    return sub(tags);
   },
 
   anongiftpaidupgrade(_channel: string, _username: string, tags: TmiTags): InputEvent[] {
-    return paidUpgrade(tags);
+    return sub(tags);
   },
 
   /** A Prime sub becomes a paid one. */
   primepaidupgrade(_channel: string, _username: string, methods: TmiSubMethods, tags: TmiTags): InputEvent[] {
-    return paidUpgrade(tags, methods);
+    return sub(tags, methods);
   },
 
   /** One gift to one recipient: alone, or one of a batch announced by submysterygift. */
@@ -101,8 +100,8 @@ export const tmiTranslations = {
   },
 } satisfies Record<string, (...args: never[]) => InputEvent[]>;
 
-/** A sub that becomes a paid one is a new support; Twitch gives no tier for a former gift. */
-function paidUpgrade(tags: TmiTags, methods?: TmiSubMethods): InputEvent[] {
+/** A new sub, or a gifted or Prime one that becomes paid; Twitch gives no tier for a former gift. */
+function sub(tags: TmiTags, methods?: TmiSubMethods): InputEvent[] {
   const viewer = noticeViewer(tags);
   return viewer ? [{ type: 'sub', viewer, tier: tier(tags, methods) }] : [];
 }

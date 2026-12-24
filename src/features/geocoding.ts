@@ -66,8 +66,9 @@ export interface Place {
 const NOT_FOUND: Place = { city: null, country: null, iso2: null, latitude: null, longitude: null };
 
 /**
- * Country names the file does not use, mapped to their ISO 3166 alpha-2 code,
- * and the US states whose last word is a country.
+ * Names mapped to the ISO 3166 alpha-2 code of their country: those the file
+ * does not use, « usa », clear enough to give a country without a city, and the
+ * US places whose last word is a country.
  */
 const COUNTRY_ALIASES = new Map(Object.entries({
   uk: 'gb',
@@ -75,14 +76,24 @@ const COUNTRY_ALIASES = new Map(Object.entries({
   scotland: 'gb',
   wales: 'gb',
   'northern ireland': 'gb',
-  us: 'us',
   usa: 'us',
   'new jersey': 'us',
   'new mexico': 'us',
+  'new england': 'us',
+  'south korea': 'kr',
+  'north korea': 'kp',
+  'czech republic': 'cz',
+  bahamas: 'bs',
+  gambia: 'gm',
 }));
 
 /** Countries that are also a US state: after an unknown city, they may be either. */
 const AMBIGUOUS_COUNTRIES = ['georgia'];
+
+/** Country codes that are also the code of a US state. */
+const US_STATE_CODES = new Set(
+  'al ar az ca co de ga id il in ky la ma md me mn mo ms mt nc ne pa sc sd tn va'.split(' '),
+);
 
 function countryCondition(key: string): { countryKey: string } {
   return { countryKey: COUNTRY_ALIASES.get(key) ?? key };
@@ -116,7 +127,8 @@ export function geocode(db: Database.Database, text: string): Place {
 /**
  * "<city> <country>": the city in the country, else the country alone, longest
  * country first. An ISO code does not give a country alone: it is more often a
- * state ("los angeles ca") or a word.
+ * state ("los angeles ca") or a word. With a state's code, the city must be
+ * more populous than any US city of that name ("toronto ca", not "richmond ca").
  */
 function findWithoutComma(db: Database.Database, key: string): Place | undefined {
   const words = key.split(' ');
@@ -125,7 +137,9 @@ function findWithoutComma(db: Database.Database, key: string): Place | undefined
     const countryKey = words.slice(i).join(' ');
     const country = findCountry(db, countryKey);
     if (!country) continue;
-    const city = findCity(db, words.slice(0, i).join(' '), countryKey);
+    const cityKey = words.slice(0, i).join(' ').replace(/ the$/, '');
+    const city = findCity(db, cityKey, countryKey);
+    if (city && US_STATE_CODES.has(countryKey) && hasLargerUsCity(db, cityKey, countryKey)) continue;
     if (city) return city;
     const isName = COUNTRY_ALIASES.has(countryKey) || countryKey === searchKey(country.country!);
     if (isName && !AMBIGUOUS_COUNTRIES.includes(countryKey)) countryAlone ??= country;
@@ -143,6 +157,19 @@ function findCountry(db: Database.Database, countryKey: string): Place | undefin
     )
     .get(countryCondition(countryKey)) as { country: string; iso2: string } | undefined;
   return country && { ...NOT_FOUND, ...country };
+}
+
+/** Whether the US has a more populous city of that name than the country of that code. */
+function hasLargerUsCity(db: Database.Database, cityKey: string, countryCode: string): boolean {
+  const largest = db
+    .prepare(
+      `SELECT lower(iso2) FROM cities
+       WHERE (city_key = @cityKey OR ascii_key = @cityKey) AND lower(iso2) IN ('us', @countryCode)
+       ORDER BY population IS NULL, population DESC LIMIT 1`,
+    )
+    .pluck()
+    .get({ cityKey, countryCode });
+  return largest === 'us';
 }
 
 /** The most populous city of that name, in that country when one is given. */

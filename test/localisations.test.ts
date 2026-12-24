@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importCities } from '../src/features/geocoding.ts';
 import { startTestCore, type TestBot } from './support/harness.ts';
@@ -325,8 +328,8 @@ test('importing the cities file again replaces the previous import', async () =>
 
   const count = importCities(bot.db, SAMPLE, bot.clock.now());
 
-  assert.equal(count, 24);
-  assert.deepEqual(await bot.sql('SELECT count(*) AS n FROM cities'), [{ n: 24 }]);
+  assert.equal(count, 29);
+  assert.deepEqual(await bot.sql('SELECT count(*) AS n FROM cities'), [{ n: 29 }]);
 });
 
 test('a lone name that is a country means the country, or its city of that name', async () => {
@@ -360,13 +363,13 @@ async function placesFor(bot: TestBot, typed: string[]) {
 test('without a comma, the last words are read as the country and the others as the city', async () => {
   const bot = await botWithCities();
 
-  assert.deepEqual(await placesFor(bot, ['paris france', 'Sao Paulo Brazil', 'paris united states', 'lyon - france', 'london uk', 'paris ca']), {
+  assert.deepEqual(await placesFor(bot, ['paris france', 'Sao Paulo Brazil', 'paris united states', 'lyon - france', 'london uk', 'montreal ca']), {
     'paris france': ['Paris', 'FR'],
     'Sao Paulo Brazil': ['São Paulo', 'BR'],
     'paris united states': ['Paris', 'US'],
     'lyon - france': ['Lyon', 'FR'],
     'london uk': ['London', 'GB'],
-    'paris ca': ['Paris', 'CA'],
+    'montreal ca': ['Montréal', 'CA'],
   });
 });
 
@@ -383,19 +386,15 @@ test('without a comma, the country alone is kept when the city is unknown', asyn
 
 test('without a comma, a US state is not taken for the country of the same name or code', async () => {
   const bot = await botWithCities();
-  const insert = bot.db.prepare(
-    `INSERT INTO cities (city, city_key, ascii_key, latitude, longitude, country, country_key, iso2, iso3, imported_at)
-     VALUES (@city, @key, @key, 1, 1, @country, @countryKey, @iso2, @iso3, '2026-01-01')`,
-  );
-  insert.run({ city: 'Tbilisi', key: 'tbilisi', country: 'Georgia', countryKey: 'georgia', iso2: 'GE', iso3: 'GEO' });
-  insert.run({ city: 'Saint Helier', key: 'saint helier', country: 'Jersey', countryKey: 'jersey', iso2: 'JE', iso3: 'JEY' });
 
-  assert.deepEqual(await placesFor(bot, ['los angeles ca', 'atlanta georgia', 'tbilisi georgia', 'clinton new jersey', 'New Jersey']), {
+  assert.deepEqual(await placesFor(bot, ['los angeles ca', 'atlanta georgia', 'tbilisi georgia', 'clinton new jersey', 'New Jersey', 'richmond ca', 'new england']), {
     'los angeles ca': [null, null],
     'atlanta georgia': [null, null],
     'tbilisi georgia': ['Tbilisi', 'GE'],
     'clinton new jersey': [null, 'US'],
     'New Jersey': [null, 'US'],
+    'richmond ca': [null, null],
+    'new england': [null, 'US'],
   });
 });
 
@@ -407,18 +406,22 @@ test('the localisations without a country are searched again on request; the oth
   const declared = await bot.sql('SELECT declared_at FROM localisations ORDER BY viewer_id');
   importCities(bot.db, SAMPLE, bot.clock.now());
   await bot.message({ id: '1004', login: 'dave' }, '!from Lyon');
-  bot.db.prepare("UPDATE localisations SET city = 'Kept' WHERE viewer_id = '1004'").run();
+  const dir = mkdtempSync(join(tmpdir(), 'ttc-bot-'));
+  const moved = join(dir, 'cities.csv');
+  writeFileSync(moved, readFileSync(SAMPLE, 'utf8').replace('"45.7600"', '"1.0000"'));
+  importCities(bot.db, moved, bot.clock.now());
+  rmSync(dir, { recursive: true });
   await bot.clock.advanceMinutes(5);
 
   assert.deepEqual(await bot.core.callTool('retry_localisations', {}), { tried: 3, cities: 1, countries: 1 });
 
   assert.deepEqual(
-    (await localisations(bot)).map((l) => [l.raw_text, l.city, l.iso2]),
+    (await localisations(bot)).map((l) => [l.raw_text, l.city, l.iso2, l.latitude]),
     [
-      ['paris france', 'Paris', 'FR'],
-      ['my sofa', null, null],
-      ['the netherlands', null, 'NL'],
-      ['Lyon', 'Kept', 'FR'],
+      ['paris france', 'Paris', 'FR', 48.8567],
+      ['my sofa', null, null, null],
+      ['the netherlands', null, 'NL', null],
+      ['Lyon', 'Lyon', 'FR', 45.76],
     ],
   );
   assert.deepEqual((await bot.sql('SELECT declared_at FROM localisations ORDER BY viewer_id')).slice(0, 3), declared);
@@ -429,5 +432,15 @@ test('a word that JavaScript objects know, like « constructor », is an unknown
   assert.deepEqual(await placesFor(bot, ['constructor', 'paris constructor']), {
     constructor: [null, null],
     'paris constructor': [null, null],
+  });
+});
+
+test('without a comma, usual country names and a « the » before the country are understood', async () => {
+  const bot = await botWithCities();
+
+  assert.deepEqual(await placesFor(bot, ['seoul south korea', 'amsterdam the netherlands', 'not telling us']), {
+    'seoul south korea': ['Seoul', 'KR'],
+    'amsterdam the netherlands': ['Amsterdam', 'NL'],
+    'not telling us': [null, null],
   });
 });

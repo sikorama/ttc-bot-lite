@@ -44,10 +44,10 @@ test('« ttcbot » only names the bot with an @: without it, it is an emote of t
   assert.match(texts(bot)[1]!, /^(Thank youuuu|Alice <3)/);
 });
 
-test('a mention of the bot alone gets a reply', async () => {
+test('a mention of the bot alone is addressed to it, by any nickname, whatever the accents', async () => {
   const bot = await liveBot();
-  await bot.message(alice, '@ttcbot');
-  assert.equal((await bot.sql('SELECT id FROM interpellations')).length, 1);
+  for (const text of ['@ttcbot', '@TangerineBot', '@ttcbót']) await bot.message(alice, text);
+  assert.equal((await list(bot)).length, 3);
 });
 
 test('a message that does not name the bot, or only contains its name in another word, gets no reply', async () => {
@@ -333,7 +333,7 @@ test('the console sees the personal lines of the viewer, and the history of the 
 test('a nickname with only emoticons is not addressed to the bot', async () => {
   const bot = await liveBot();
   await bot.message(alice, 'hi');
-  for (const text of ['TangerineBot <3', 'TangerineBot :D', 'TangerineBot xD TangerineBot']) await bot.message(alice, text);
+  for (const text of ['TangerineBot <3', 'TangerineBot :D', 'TangerineBot xD TangerineBot', 'ttcBot TangerineBot']) await bot.message(alice, text);
   assert.deepEqual(await list(bot), []);
 });
 

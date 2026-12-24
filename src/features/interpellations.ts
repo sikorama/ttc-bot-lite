@@ -56,15 +56,28 @@ function nicknames(db: Database.Database): string[] {
   return stored === undefined ? DEFAULT_NICKNAMES : (JSON.parse(stored) as string[]);
 }
 
-/** The text without the mentions of `name`, an @ and a nickname, in any case. */
-function withoutMention(text: string, name: string): string {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return text.replace(new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'giu'), ' ');
-}
-
 /** False for what is left of emoticons once normalized: « <3 » gives 3, « :D » gives d. */
 function hasRealWord(words: string): boolean {
   return words.split(' ').some((word) => /\p{L}{2}/u.test(word) && word !== 'xd');
+}
+
+/** Source of a regular expression that finds one of the names, not inside a longer word. */
+function wholeName(names: string[]): string {
+  const escaped = names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return `(?<![\\p{L}\\p{N}_])(?:${escaped.join('|')})(?![\\p{L}\\p{N}_])`;
+}
+
+function withoutAccents(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+/** Normalized words without the names, normalized too. */
+function withoutNames(words: string, names: string[]): string {
+  for (const name of names) {
+    // Names share the space between two of them, hence the loop.
+    while (words.includes(name)) words = words.replace(name, ' ');
+  }
+  return words;
 }
 
 /**
@@ -73,18 +86,17 @@ function hasRealWord(words: string): boolean {
  * does not count, unless it is a mention.
  */
 function wordsToBot(text: string, botLogin: string, names: string[]): string | undefined {
-  const mentions = names.filter((name) => name.startsWith('@'));
-  const unmentioned = mentions.reduce(withoutMention, text);
-  const original = normalizeWords(unmentioned);
   const login = normalizeWords(botLogin);
-  let words = original;
-  for (const name of [login, ...names.filter((name) => !name.startsWith('@')).map(normalizeWords)]) {
-    // Names share the space between two of them, hence the loop.
-    while (words.includes(name)) words = words.replace(name, ' ');
-  }
-  if (unmentioned !== text) return words;
+  const plainNames = names.filter((name) => !name.startsWith('@')).map(normalizeWords);
+  const bareNames = names.map((name) => withoutAccents(name.replace(/^@/, '')));
+  const unaccented = withoutAccents(text);
+  const unmentioned = names.length ? unaccented.replace(new RegExp(`@${wholeName(bareNames)}`, 'giu'), ' ') : unaccented;
+
+  const original = normalizeWords(unmentioned);
+  const words = withoutNames(original, [login, ...plainNames]);
+  if (unmentioned !== unaccented) return words;
   if (words === original) return undefined;
-  if (!original.includes(login) && !hasRealWord(words)) return undefined;
+  if (!original.includes(login) && !hasRealWord(withoutNames(words, names.map(normalizeWords)))) return undefined;
   return words;
 }
 
@@ -173,8 +185,7 @@ function checkReply(text: string): void {
 
 /** The names of a viewer in a text, as a mention or not. */
 function namesOf(viewer: Pick<ViewerIdentity, 'login' | 'displayName'>): RegExp {
-  const names = [viewer.displayName, viewer.login].map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  return new RegExp(`(@?)(?<![\\p{L}\\p{N}_])(?:${names.join('|')})(?![\\p{L}\\p{N}_])`, 'giu');
+  return new RegExp(`(@?)${wholeName([viewer.displayName, viewer.login])}`, 'giu');
 }
 
 const idSchema = { type: 'integer', description: 'Id of the interpellation (see list_interpellations).' };

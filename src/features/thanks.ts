@@ -7,7 +7,8 @@ const TWITCH_ID = '12826';
 
 /**
  * Data for the next thanks: supports by viewer and type, anonymous gifts
- * included but not Twitch's own, and the mods seen in the chat (the broadcaster is not thanked),
+ * included but not Twitch's own, and the mods seen in the chat (the
+ * broadcaster is not thanked),
  * over [periodStart, periodEnd), periodStart being the end of the period of
  * the last published thanks. The bot does not write the thanks: the MCP
  * client does, and publishes it with publish_production.
