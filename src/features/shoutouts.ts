@@ -1,21 +1,52 @@
+import type Database from 'better-sqlite3';
 import type { ChatMessage, Raid } from '../core/events.ts';
-import type { Context, Feature } from '../core/feature.ts';
+import { ToolError, type Context, type Feature } from '../core/feature.ts';
 import { pickRandom } from './random.ts';
-import { channelLink, personalLines, renderLine } from './salutations.ts';
+import { channelLink, personalLines, rememberShoutout, renderLine, sqlString, without } from './salutations.ts';
 import { currentStream } from './streams.ts';
 import { parseCommand } from './commands.ts';
 import { isSwitchOn } from './switches.ts';
 import { isMod, normalizeLogin, viewerByLogin } from './viewers.ts';
 
-/** The shoutout line of a streamer without a personal salutation line, from the old bot. */
-export const DEFAULT_SHOUTOUT_LINE = '#follow #twitch #icon';
+/** Shoutout lines inserted at installation. */
+const DEFAULT_SHOUTOUT_LINES = [
+  'Go say hi to #name, and #follow: #twitch #icon',
+  '#name is a friend of the club, #follow! #twitch #icon',
+  'Good people, good vibes: #name! #follow #twitch #icon',
+  'Do yourself a favor and visit #name: #twitch #icon',
+  'Have you met #name? #follow: #twitch #icon',
+  "One more tab won't hurt: #name is right here #twitch #icon",
+  'My circuits recommend #name! #follow #twitch #icon',
+];
+
+/** True if the line gives the link to the streamer's channel. */
+function hasLink(text: string): boolean {
+  return /#twitch/i.test(text);
+}
+
+function shoutoutLines(db: Database.Database): string[] {
+  return db.prepare('SELECT text FROM shoutout_lines ORDER BY id').pluck().all() as string[];
+}
+
+/** The shoutout line sent last, per core: forgotten at a restart. */
+const lastShoutoutLines = new WeakMap<Context, string>();
+
+/** One of the shoutout lines, not the one sent last when there are others. */
+function pickShoutoutLine(ctx: Context): string {
+  const line = pickRandom(without(shoutoutLines(ctx.db), lastShoutoutLines.get(ctx)), ctx.random)!;
+  lastShoutoutLines.set(ctx, line);
+  return line;
+}
 
 /**
- * Recommends a streamer's channel: one of their personal salutation lines,
- * else the default line, with #twitch giving the link to their channel.
+ * Recommends a streamer's channel, always with its link: one of their personal
+ * salutation lines that has #twitch, else one of the shoutout lines.
  */
 async function shoutout(ctx: Context, login: string, displayName: string): Promise<void> {
-  const line = pickRandom(personalLines(ctx.db, login)) ?? DEFAULT_SHOUTOUT_LINE;
+  const personal = personalLines(ctx.db, login).filter(hasLink);
+  const own = pickRandom(personal, ctx.random);
+  if (own !== undefined) rememberShoutout(ctx, login, own);
+  const line = own ?? pickShoutoutLine(ctx);
   await ctx.chat.say(renderLine(line, displayName, { twitch: channelLink(login) }));
 }
 
@@ -61,7 +92,55 @@ export const shoutouts: Feature = {
       CREATE INDEX raids_raided_at ON raids (raided_at);
       CREATE INDEX raids_stream_id ON raids (stream_id);`,
     },
+    {
+      id: 'shoutout-lines-001',
+      sql: `CREATE TABLE shoutout_lines (
+        id INTEGER PRIMARY KEY,
+        text TEXT NOT NULL,
+        added_at TEXT NOT NULL
+      );
+      INSERT INTO shoutout_lines (text, added_at) VALUES
+      ${DEFAULT_SHOUTOUT_LINES.map((text) => `(${sqlString(text)}, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`).join(',\n      ')};`,
+    },
   ],
+  tools: {
+    list_shoutout_lines: {
+      description:
+        'Lists the shoutout lines, used on !so and on a raid for a streamer without a personal salutation line that has #twitch.',
+      inputSchema: { type: 'object', properties: {} },
+      run(_args, ctx) {
+        return ctx.db.prepare('SELECT id, text FROM shoutout_lines ORDER BY id').all();
+      },
+    },
+    add_shoutout_line: {
+      description:
+        'Adds a shoutout line. It must have #twitch (link to the channel of the streamer). Other variables replaced at send ' +
+        'time: #name (display name of the streamer, without @), #atname (mention, @Name), #icon (random emoticon), #follow (random follow phrase).',
+      inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+      run(args, ctx) {
+        if (typeof args.text !== 'string' || !hasLink(args.text)) {
+          throw new ToolError('text must be a string with #twitch, the link to the channel.');
+        }
+        const text = args.text.trim();
+        const { lastInsertRowid } = ctx.db
+          .prepare('INSERT INTO shoutout_lines (text, added_at) VALUES (?, ?)')
+          .run(text, ctx.nowIso());
+        return { id: Number(lastInsertRowid), text };
+      },
+    },
+    delete_shoutout_line: {
+      description: 'Deletes a shoutout line by its id (see list_shoutout_lines). The last one cannot be deleted.',
+      inputSchema: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] },
+      run(args, ctx) {
+        if (!Number.isInteger(args.id)) throw new ToolError('id must be an integer.');
+        const ids = ctx.db.prepare('SELECT id FROM shoutout_lines').pluck().all();
+        if (!ids.includes(args.id)) throw new ToolError(`No shoutout line ${args.id}.`);
+        if (ids.length === 1) throw new ToolError('The last shoutout line cannot be deleted: add another one first.');
+        ctx.db.prepare('DELETE FROM shoutout_lines WHERE id = ?').run(args.id);
+        return { deleted: true };
+      },
+    },
+  },
   on: {
     async chatMessage(event, ctx) {
       await onMessage(event, ctx);

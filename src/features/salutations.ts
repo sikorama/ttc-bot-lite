@@ -47,7 +47,7 @@ export const DEFAULT_LANGUAGE_LINES: Record<string, string[]> = {
   ru: ['Привет #name #icon'],
 };
 
-function sqlString(text: string): string {
+export function sqlString(text: string): string {
   return `'${text.replaceAll("'", "''")}'`;
 }
 
@@ -215,7 +215,7 @@ function pickGroup(ctx: Context, first: string[], share: number, second: string[
 }
 
 /** The lines without the last one sent, unless there is no other. */
-function without(lines: string[], last: string | undefined): string[] {
+export function without(lines: string[], last: string | undefined): string[] {
   const others = lines.filter((text) => text !== last);
   return others.length > 0 ? others : lines;
 }
@@ -244,6 +244,24 @@ const PERSONAL_SHARE = 0.8;
 /** Share of the lines of the temporary scenario, for a viewer whose country is known. */
 const SCENARIO_SHARE = 0.5;
 
+/** The personal line of each streamer's last shoutout, by login, per core: forgotten at a restart. */
+const shoutoutLines = new WeakMap<Context, Map<string, { text: string; at: number }>>();
+
+/** Remembers the personal line a streamer was just recommended with, so that their next salutation is another one. */
+export function rememberShoutout(ctx: Context, login: string, text: string): void {
+  let lines = shoutoutLines.get(ctx);
+  if (!lines) shoutoutLines.set(ctx, (lines = new Map()));
+  lines.set(normalizeLogin(login), { text, at: ctx.clock.now() });
+}
+
+/** The personal lines a viewer may be greeted with: not the one of a shoutout they had in the last 8 hours, even if it is the only one. */
+function greetingPersonalLines(ctx: Context, login: string): string[] {
+  const lines = personalLines(ctx.db, login);
+  const shoutout = shoutoutLines.get(ctx)?.get(normalizeLogin(login));
+  if (!shoutout || ctx.clock.now() - shoutout.at >= SALUTATION_DELAY_MS) return lines;
+  return lines.filter((text) => text !== shoutout.text);
+}
+
 /**
  * The line a viewer is greeted with: a personal line if they have one, else a
  * line of the temporary scenario, mixed with lines of their language when
@@ -251,7 +269,7 @@ const SCENARIO_SHARE = 0.5;
  * Not `last`, the line of the previous salutation, when there are others.
  */
 function salutationLine(ctx: Context, viewer: ViewerIdentity, last: string | undefined): string | undefined {
-  const personal = personalLines(ctx.db, viewer.login);
+  const personal = greetingPersonalLines(ctx, viewer.login);
   const own = without(personal.length > 0 ? personal : scenarioSalutationLines(ctx), last);
   const place = placeOf(ctx, viewer.id);
   const ownShare = personal.length > 0 ? PERSONAL_SHARE : SCENARIO_SHARE;
@@ -517,7 +535,8 @@ export const salutations: Feature = {
     add_salutation_line: {
       description:
         'Adds a salutation line, personal (login) or of a language (language). Variables replaced at send ' +
-        'time: #name (display name of the viewer, without @), #atname (mention of the viewer, @Name), #icon (random emoticon), #follow (random follow phrase), #twitch (link to the channel of the viewer, or of the streamer in a shoutout).',
+        'time: #name (display name of the viewer, without @), #atname (mention of the viewer, @Name), #icon (random emoticon), #follow (random follow phrase), #twitch (link to the channel of the viewer, or of the streamer in a shoutout). ' +
+        'A shoutout only uses the personal lines of the streamer that have #twitch.',
       inputSchema: {
         type: 'object',
         properties: {

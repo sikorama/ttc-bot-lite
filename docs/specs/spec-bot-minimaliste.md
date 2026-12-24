@@ -57,7 +57,7 @@ Les réponses aux viewers qui s'adressent au bot, leurs tables, leurs outils MCP
 29. En tant que mod, je veux écrire `!so @streamer` (ou `!so streamer`, sans `@`) pour que le bot recommande la chaîne de ce streamer dans le chat.
 30. En tant que viewer, je ne veux pas pouvoir déclencher de shoutout, pour que `!so` reste réservé aux mods.
 31. En tant que streamer qui raide la chaîne, je veux recevoir automatiquement un shoutout, pour être remercié de mon raid.
-32. En tant que propriétaire, je veux que le shoutout utilise une ligne de salutation personnelle du streamer quand elle existe, avec la variable `#twitch` remplacée par le lien de sa chaîne, et sinon une ligne par défaut (`#follow #twitch #icon`) ; `#name` y donne le nom affiché du streamer, sans `@`, quand le bot l'a déjà vu, sinon le login tapé, et `#atname` sa mention.
+32. En tant que propriétaire, je veux que le shoutout donne toujours le lien de la chaîne : une ligne de salutation personnelle du streamer qui contient la variable `#twitch`, remplacée par ce lien, et sinon une ligne de shoutout, commune à `!so` et au raid, jamais la même deux fois de suite ; `#name` y donne le nom affiché du streamer, sans `@`, quand le bot l'a déjà vu, sinon le login tapé, et `#atname` sa mention.
 33. En tant que propriétaire, je veux deux interrupteurs, l'un pour le shoutout sur `!so` et l'autre pour le shoutout sur raid, pour les activer séparément.
 34. En tant que propriétaire, je veux que chaque raid soit enregistré (raider, nombre de viewers, date), pour en tenir compte dans les productions.
 
@@ -147,12 +147,13 @@ Les réponses aux viewers qui s'adressent au bot, leurs tables, leurs outils MCP
   Le texte brut est toujours conservé tel que saisi, accents compris ; la recherche ignore accents et casse. Les coordonnées et le code pays restent vides si rien n'est trouvé, et un viewer sans coordonnées n'apparaît pas dans `!closest`. Le pays de la localisation choisit la langue de la ligne de salutation, par une table pays → langue reprise de l'ancien bot.
 - **`!closest`** : au plus 5 autres viewers localisés, dans un rayon de 500 km, triés par distance (haversine calculée en TypeScript). Les alias `!neighbour` et `!neighbor` de l'ancien bot font la même chose.
 - **Salutations** : délai de 8 h par viewer, compté à partir de la salutation effectivement envoyée ; une file envoie au plus un message toutes les 10 s ; choix de la ligne et plages horaires : voir `spec-salutations-heure-locale.md`. Les variables (`#name`, `#atname`, `#icon`, `#follow`, `#twitch`) sont remplacées au moment de l'envoi, `#atname` avant `#name` ; `#name` donne le nom sans `@` et `#atname` la mention, comme dans l'ancien bot ; `#twitch` donne le lien de la chaîne du viewer salué, ou du streamer d'un shoutout.
-- **Shoutouts** : `!so` accepte le login avec ou sans `@`.
+- **Shoutouts** : `!so` accepte le login avec ou sans `@`. Un shoutout ne lance pas le délai de 8 h, mais la salutation du streamer dans les 8 heures qui suivent écarte la ligne personnelle qu'il a utilisée ; s'il n'en reste pas, le streamer est salué comme un viewer sans ligne personnelle.
 - **Interrupteurs** : salutations, salutations hors stream, shoutout `!so`, shoutout raid, réponses automatiques ; stockés en base, lisibles et modifiables par le MCP.
 - **Outils MCP** (contrats fixes, sauf l'outil SQL) :
   - requête SQL en lecture seule (`query_sql`) : connexion SQLite ouverte en lecture seule, une seule instruction, nombre de lignes limité ;
   - lecture et bascule des interrupteurs (`get_switches`, `set_switch`) ;
   - lignes de salutation : lister, ajouter, supprimer (`list_salutation_lines`, `add_salutation_line`, `delete_salutation_line`) ;
+  - lignes de shoutout : lister, ajouter, supprimer (`list_shoutout_lines`, `add_shoutout_line`, `delete_shoutout_line`) ; une ligne sans `#twitch` et la suppression de la dernière sont refusées ;
   - bots ignorés : lister, ajouter, retirer (`list_ignored_bots`, `add_ignored_bot`, `remove_ignored_bot`) ;
   - localisation d'un viewer : modifier, effacer (`set_viewer_localisation`, `clear_viewer_localisation`) ; chercher à nouveau toutes celles qui n'ont pas de ville, en gardant le pays déjà trouvé si aucune ville ne l'est (`retry_localisations`) ;
   - délai de salutation d'un viewer : remettre à zéro (`reset_salutation_delay`) ;

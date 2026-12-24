@@ -40,7 +40,7 @@ Le bot connaît le pays et souvent la ville des viewers qui ont fait `!from`, ma
 22. En tant que propriétaire, je veux qu'une plage invalide, ou posée sur une ligne personnelle, soit refusée avec un message clair.
 23. En tant que propriétaire, je veux que les lignes déjà en base reçoivent leur plage au déploiement, sans saisie à la main.
 24. En tant que propriétaire, je veux que ce déploiement ne touche ni mes lignes personnelles, ni les lignes de langue que j'ai ajoutées.
-25. En tant que streamer, je veux que mes shoutouts ne changent pas.
+25. En tant que streamer, je veux que mes shoutouts ne dépendent ni de mon pays ni de l'heure.
 
 ## Implementation Decisions
 
