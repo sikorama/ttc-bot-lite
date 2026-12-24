@@ -180,3 +180,15 @@ test('a raid becomes a raid event with the raider from the tags and the viewer c
     { type: 'raid', raider: dave, viewerCount: 1 },
   ]);
 });
+
+test('a gifted or Prime sub continued by its viewer becomes a sub event', () => {
+  const viewer = { id: '1001', login: 'alice', displayName: 'Alice' };
+  const tags = { 'user-id': '1001', login: 'alice', 'display-name': 'Alice' };
+
+  assert.deepEqual(tmiTranslations.giftpaidupgrade('#c', 'Alice', 'Bob', tags), [{ type: 'sub', viewer, tier: '' }]);
+  assert.deepEqual(tmiTranslations.anongiftpaidupgrade('#c', 'Alice', tags), [{ type: 'sub', viewer, tier: '' }]);
+  assert.deepEqual(
+    tmiTranslations.primepaidupgrade('#c', 'Alice', { plan: '1000' }, { ...tags, 'msg-param-sub-plan': '1000' }),
+    [{ type: 'sub', viewer, tier: '1000' }],
+  );
+});

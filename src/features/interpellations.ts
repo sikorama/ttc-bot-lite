@@ -31,8 +31,12 @@ import {
 import { currentStream } from './streams.ts';
 import { getSetting, isSwitchOn, setSetting } from './switches.ts';
 
-/** Names other than its login by which the bot is addressed, until the owner changes them. */
-export const DEFAULT_NICKNAMES = ['ttcbot', 'ttc bot', 'tangerinebot', 'tangerine bot'];
+/**
+ * Names other than its login by which the bot is addressed, until the owner
+ * changes them. One that starts with an @ only counts as a mention: ttcBot
+ * without it is an emote of the channel.
+ */
+export const DEFAULT_NICKNAMES = ['@ttcbot', 'ttc bot', 'tangerinebot', 'tangerine bot'];
 
 /** Minimum time between two automatic replies to the same viewer. */
 export const VIEWER_REPLY_DELAY_MS = 60_000;
@@ -52,6 +56,12 @@ function nicknames(db: Database.Database): string[] {
   return stored === undefined ? DEFAULT_NICKNAMES : (JSON.parse(stored) as string[]);
 }
 
+/** The text without the mentions of `name`, an @ and a nickname, in any case. */
+function withoutMention(text: string, name: string): string {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.replace(new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'giu'), ' ');
+}
+
 /** False for what is left of emoticons once normalized: « <3 » gives 3, « :D » gives d. */
 function hasRealWord(words: string): boolean {
   return words.split(' ').some((word) => /\p{L}{2}/u.test(word) && word !== 'xd');
@@ -60,16 +70,19 @@ function hasRealWord(words: string): boolean {
 /**
  * The words of a message addressed to the bot, without the bot's names;
  * undefined when it is not addressed to it. A nickname without another word
- * does not count: ttcBot is also an emote of the channel.
+ * does not count, unless it is a mention.
  */
 function wordsToBot(text: string, botLogin: string, names: string[]): string | undefined {
-  const original = normalizeWords(text);
+  const mentions = names.filter((name) => name.startsWith('@'));
+  const unmentioned = mentions.reduce(withoutMention, text);
+  const original = normalizeWords(unmentioned);
   const login = normalizeWords(botLogin);
   let words = original;
-  for (const name of [login, ...names.map(normalizeWords)]) {
+  for (const name of [login, ...names.filter((name) => !name.startsWith('@')).map(normalizeWords)]) {
     // Names share the space between two of them, hence the loop.
     while (words.includes(name)) words = words.replace(name, ' ');
   }
+  if (unmentioned !== text) return words;
   if (words === original) return undefined;
   if (!original.includes(login) && !hasRealWord(words)) return undefined;
   return words;
@@ -291,14 +304,17 @@ export const interpellations: Feature = {
       },
     },
     get_bot_nicknames: {
-      description: 'Lists the names, besides its login, by which viewers address the bot.',
+      description:
+        'Lists the names, besides its login, by which viewers address the bot. One that starts with @ only counts as a mention.',
       inputSchema: { type: 'object', properties: {} },
       run(_args, ctx) {
         return nicknames(ctx.db);
       },
     },
     set_bot_nicknames: {
-      description: 'Replaces the names, besides its login, by which viewers address the bot.',
+      description:
+        'Replaces the names, besides its login, by which viewers address the bot. One that starts with @ only counts as a ' +
+        'mention: use it for a name that is also an emote.',
       inputSchema: {
         type: 'object',
         properties: { nicknames: { type: 'array', items: { type: 'string' } } },

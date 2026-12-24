@@ -2,9 +2,12 @@ import type { Context, Feature } from '../core/feature.ts';
 import { lastPublished } from './productions.ts';
 import { supportTotals } from './supports.ts';
 
+/** Twitch's own account, the gifter of the subs it adds to a viewer's batch. */
+const TWITCH_ID = '12826';
+
 /**
  * Data for the next thanks: supports by viewer and type, anonymous gifts
- * included, and the mods seen in the chat (the broadcaster is not thanked),
+ * included but not Twitch's own, and the mods seen in the chat (the broadcaster is not thanked),
  * over [periodStart, periodEnd), periodStart being the end of the period of
  * the last published thanks. The bot does not write the thanks: the MCP
  * client does, and publishes it with publish_production.
@@ -13,6 +16,7 @@ function thanksData(ctx: Context) {
   const periodStart = lastPublished(ctx, 'thanks')?.periodEnd ?? null;
   const periodEnd = ctx.nowIso();
   const supports = supportTotals(ctx.db, periodStart, periodEnd)
+    .filter((support) => support.viewerId !== TWITCH_ID)
     .sort(
       (a, b) =>
         Number(b.anonymous) - Number(a.anonymous) ||
@@ -47,7 +51,7 @@ export const thanks: Feature = {
   tools: {
     get_thanks_data: {
       description:
-        'Data for the next thanks: supports (by viewer and type, anonymous gifts included) and mods (not the broadcaster) seen from the end of the last published thanks, or from the start of the data, until now. Ignored bots are left out. Pass periodStart and periodEnd back to publish_production with the reviewed text.',
+        'Data for the next thanks: supports (by viewer and type, anonymous gifts included) and mods (not the broadcaster) seen from the end of the last published thanks, or from the start of the data, until now. Ignored bots and the subs offered by Twitch itself are left out. Pass periodStart and periodEnd back to publish_production with the reviewed text.',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       run: (_args, ctx) => thanksData(ctx),
     },

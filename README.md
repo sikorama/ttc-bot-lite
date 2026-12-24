@@ -63,7 +63,7 @@ Sous chaque interpellation en attente, Claude propose deux réponses, à envoyer
 npm run import-cities -- cities/worldcities.csv
 ```
 
-La commande écrit dans la base de `DATABASE_PATH` (même défaut que le bot), crée le schéma au besoin et remplace l'import précédent ; elle prend environ une seconde. Les localisations déjà enregistrées gardent leurs coordonnées.
+La commande écrit dans la base de `DATABASE_PATH` (même défaut que le bot), crée le schéma au besoin et remplace l'import précédent ; elle prend environ une seconde. Les localisations déjà enregistrées gardent leurs coordonnées ; l'outil MCP `retry_localisations` cherche à nouveau celles qui n'ont pas de pays.
 
 Données des villes : [simplemaps.com](https://simplemaps.com/data/world-cities), *World Cities Database – Basic*, sous licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 

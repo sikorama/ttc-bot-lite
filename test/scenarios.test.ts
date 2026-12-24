@@ -57,13 +57,13 @@ test('the active temporary scenario answers by theme, then with its default line
   const bot = await liveBot();
   await christmas(bot, { cadeaux: ['Ho ho ho #name'], default: ['Merry Christmas #name'] });
 
-  await bot.message(alice, 'ttcbot, is Santa Claus real?');
-  await bot.message(bob, 'ttcbot, tell me something');
+  await bot.message(alice, '@ttcbot, is Santa Claus real?');
+  await bot.message(bob, '@ttcbot, tell me something');
   await bot.clock.advance(10_000);
 
   assert.equal(texts(bot)[0], 'Ho ho ho Alice');
   await bot.clock.advance(MINUTE);
-  await bot.message(bob, 'ttcbot, tell me something');
+  await bot.message(bob, '@ttcbot, tell me something');
   assert.equal(texts(bot).at(-1), 'Merry Christmas Bob');
 });
 
@@ -71,7 +71,7 @@ test('a theme unknown to the temporary scenario is looked up in « base » befor
   const bot = await liveBot();
   await christmas(bot, { default: ['Merry Christmas #name'] });
 
-  await bot.message(alice, 'thanks ttcbot');
+  await bot.message(alice, 'thanks @ttcbot');
 
   assert.match(texts(bot)[0]!, /^(Thank youuuu Alice|Alice <3)/);
 });
@@ -83,7 +83,7 @@ test('the theme with the most keywords wins', async () => {
   await call(bot, 'save_theme', base);
   await call(bot, 'add_reply_line', { theme_id: await themeId(bot, 'noel', 'neige'), text: 'Brrr #name' });
 
-  await bot.message(alice, 'ttcbot a gift in the cold snow');
+  await bot.message(alice, '@ttcbot a gift in the cold snow');
 
   assert.deepEqual(texts(bot), ['Brrr Alice']);
 });
@@ -93,7 +93,7 @@ test('a temporary scenario stops at its end date; « base » takes over', async 
   await christmas(bot, { default: ['Merry Christmas #name'], salutations: ['Jingle #name'] });
 
   await bot.stayOnline(3 * 60);
-  await bot.message(alice, 'ttcbot tell me something');
+  await bot.message(alice, '@ttcbot tell me something');
 
   assert.equal((await scenario(bot, 'noel')).active, false);
   assert.match(texts(bot)[0]!, /only a bot|nice bot|eep boop/);
@@ -130,7 +130,7 @@ test('a theme with several lines does not give the same line twice in a row', as
   await christmas(bot, { cadeaux: ['One', 'Two'] });
 
   for (let i = 0; i < 8; i++) {
-    await bot.message(alice, 'ttcbot gift');
+    await bot.message(alice, '@ttcbot gift');
     await bot.stayOnline(2);
   }
 

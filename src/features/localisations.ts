@@ -51,6 +51,28 @@ export function setLocalisation(db: Database.Database, viewerId: string, rawText
     .run({ viewerId, rawText, ...place, declaredAt });
 }
 
+/** Searches again the places never found, for a better search or a new cities file. */
+function retryLocalisations(db: Database.Database): { tried: number; cities: number; countries: number } {
+  const missing = db
+    .prepare('SELECT viewer_id AS viewerId, raw_text AS rawText FROM localisations WHERE country IS NULL')
+    .all() as { viewerId: string; rawText: string }[];
+  const update = db.prepare(
+    `UPDATE localisations SET city = @city, country = @country, iso2 = @iso2, latitude = @latitude, longitude = @longitude
+     WHERE viewer_id = @viewerId`,
+  );
+  const result = { tried: missing.length, cities: 0, countries: 0 };
+  db.transaction(() => {
+    for (const { viewerId, rawText } of missing) {
+      const place = geocode(db, rawText);
+      if (!place.country) continue;
+      update.run({ viewerId, ...place });
+      if (place.city) result.cities++;
+      else result.countries++;
+    }
+  })();
+  return result;
+}
+
 /** The place recorded from the text typed: trimmed; undefined when too short to be a place. */
 export function typedPlace(text: string): string | undefined {
   const place = text.trim();
@@ -192,6 +214,13 @@ export const localisations: Feature = {
           )
           .get(viewerId);
       },
+    },
+    retry_localisations: {
+      description:
+        'Searches again the place of every localisation without a country, after a better search or a new cities file. ' +
+        'Those already found are left as they are. Returns how many were tried, and how many got a city or only a country.',
+      inputSchema: { type: 'object', properties: {} },
+      run: (_args, ctx) => retryLocalisations(ctx.db),
     },
     clear_viewer_localisation: {
       description: "Erases a viewer's localisation, as !forget does. cleared is false when there was none.",

@@ -65,17 +65,27 @@ export interface Place {
 
 const NOT_FOUND: Place = { city: null, country: null, iso2: null, latitude: null, longitude: null };
 
-/** Country names the file does not use, mapped to their ISO 3166 alpha-2 code. */
-const COUNTRY_ALIASES: Record<string, string> = {
+/**
+ * Country names the file does not use, mapped to their ISO 3166 alpha-2 code,
+ * and the US states whose last word is a country.
+ */
+const COUNTRY_ALIASES = new Map(Object.entries({
   uk: 'gb',
   england: 'gb',
   scotland: 'gb',
   wales: 'gb',
   'northern ireland': 'gb',
-};
+  us: 'us',
+  usa: 'us',
+  'new jersey': 'us',
+  'new mexico': 'us',
+}));
+
+/** Countries that are also a US state: after an unknown city, they may be either. */
+const AMBIGUOUS_COUNTRIES = ['georgia'];
 
 function countryCondition(key: string): { countryKey: string } {
-  return { countryKey: COUNTRY_ALIASES[key] ?? key };
+  return { countryKey: COUNTRY_ALIASES.get(key) ?? key };
 }
 
 /**
@@ -83,6 +93,7 @@ function countryCondition(key: string): { countryKey: string } {
  * city in the country, else the city alone (most populous of that name),
  * else the country alone. A lone name that is a country ("USA", "Luxembourg")
  * is read as the country, so the city of that name is only looked for there.
+ * Without a comma, the last words can be the country ("paris france").
  */
 export function geocode(db: Database.Database, text: string): Place {
   // "<city>, <region>, <country>": the city comes first, the country last.
@@ -91,7 +102,7 @@ export function geocode(db: Database.Database, text: string): Place {
   if (parts.length === 1) {
     const country = findCountry(db, cityKey);
     if (country) return findCity(db, cityKey, cityKey) ?? country;
-    return findCity(db, cityKey) ?? NOT_FOUND;
+    return findCity(db, cityKey) ?? findWithoutComma(db, cityKey) ?? NOT_FOUND;
   }
   const countryKey = searchKey(parts[parts.length - 1]);
   return (
@@ -100,6 +111,26 @@ export function geocode(db: Database.Database, text: string): Place {
     findCountry(db, countryKey) ??
     NOT_FOUND
   );
+}
+
+/**
+ * "<city> <country>": the city in the country, else the country alone, longest
+ * country first. An ISO code does not give a country alone: it is more often a
+ * state ("los angeles ca") or a word.
+ */
+function findWithoutComma(db: Database.Database, key: string): Place | undefined {
+  const words = key.split(' ');
+  let countryAlone: Place | undefined;
+  for (let i = 1; i < words.length; i++) {
+    const countryKey = words.slice(i).join(' ');
+    const country = findCountry(db, countryKey);
+    if (!country) continue;
+    const city = findCity(db, words.slice(0, i).join(' '), countryKey);
+    if (city) return city;
+    const isName = COUNTRY_ALIASES.has(countryKey) || countryKey === searchKey(country.country!);
+    if (isName && !AMBIGUOUS_COUNTRIES.includes(countryKey)) countryAlone ??= country;
+  }
+  return countryAlone;
 }
 
 /** A country, by name or ISO code, kept without coordinates. */
@@ -152,6 +183,11 @@ export const geocoding: Feature = {
       CREATE INDEX cities_city_key ON cities (city_key);
       CREATE INDEX cities_ascii_key ON cities (ascii_key);
       CREATE INDEX cities_country_key ON cities (country_key);`,
+    },
+    {
+      id: 'geocoding-002',
+      sql: `CREATE INDEX cities_iso2 ON cities (lower(iso2));
+      CREATE INDEX cities_iso3 ON cities (lower(iso3));`,
     },
   ],
 };

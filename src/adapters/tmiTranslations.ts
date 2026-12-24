@@ -52,6 +52,20 @@ export const tmiTranslations = {
     return [{ type: 'resub', viewer, tier: tier(tags, methods), cumulativeMonths }];
   },
 
+  /** The recipient of a gifted sub continues it at their own expense. */
+  giftpaidupgrade(_channel: string, _username: string, _gifter: string, tags: TmiTags): InputEvent[] {
+    return paidUpgrade(tags);
+  },
+
+  anongiftpaidupgrade(_channel: string, _username: string, tags: TmiTags): InputEvent[] {
+    return paidUpgrade(tags);
+  },
+
+  /** A Prime sub becomes a paid one. */
+  primepaidupgrade(_channel: string, _username: string, methods: TmiSubMethods, tags: TmiTags): InputEvent[] {
+    return paidUpgrade(tags, methods);
+  },
+
   /** One gift to one recipient: alone, or one of a batch announced by submysterygift. */
   subgift(
     _channel: string,
@@ -86,6 +100,12 @@ export const tmiTranslations = {
     return raider ? [{ type: 'raid', raider, viewerCount: Number(viewers) || 1 }] : [];
   },
 } satisfies Record<string, (...args: never[]) => InputEvent[]>;
+
+/** A sub that becomes a paid one is a new support; Twitch gives no tier for a former gift. */
+function paidUpgrade(tags: TmiTags, methods?: TmiSubMethods): InputEvent[] {
+  const viewer = noticeViewer(tags);
+  return viewer ? [{ type: 'sub', viewer, tier: tier(tags, methods) }] : [];
+}
 
 /** Maximum length of an IRC line's text, as Twitch accepts it. */
 const CHAT_LINE_MAX = 500;

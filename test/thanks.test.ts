@@ -197,3 +197,15 @@ test('a tip is credited to the viewer most recently seen under its login', async
 
   assert.deepEqual(data.supports.map((s) => s.viewerId), ['502']);
 });
+
+test('the subs Twitch adds to a batch of gifts are left out of the thanks data', async () => {
+  const bot = await startTestCore('2026-01-05T20:00:00Z');
+  const twitch = { id: '12826', login: 'twitch', displayName: 'Twitch' };
+  await bot.core.handle({ type: 'gift', gifter: bob, count: 5, tier: '1000', partOfBatch: false });
+  await bot.core.handle({ type: 'gift', gifter: twitch, count: 2, tier: '1000', partOfBatch: false });
+  await bot.clock.advanceMinutes(1);
+
+  const data = (await bot.core.callTool('get_thanks_data', {})) as ThanksData;
+
+  assert.deepEqual(data.supports.map((s) => [s.login, s.quantity]), [['bob', 5]]);
+});

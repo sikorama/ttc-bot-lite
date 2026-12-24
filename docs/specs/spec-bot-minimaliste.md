@@ -74,7 +74,7 @@ Les réponses aux viewers qui s'adressent au bot, leurs tables, leurs outils MCP
 
 ### Soutiens
 
-43. En tant que propriétaire, je veux que chaque sub et resub soit enregistré avec sa date, son viewer, son niveau et, pour un resub, le nombre de mois cumulés.
+43. En tant que propriétaire, je veux que chaque sub et resub soit enregistré avec sa date, son viewer, son niveau et, pour un resub, le nombre de mois cumulés. Un sub offert ou Prime que le viewer prolonge à ses frais compte comme un sub (sans niveau si Twitch ne le donne pas).
 44. En tant que propriétaire, je veux que chaque gift soit enregistré au nom du donateur, avec le nombre de subs offerts, pour remercier celui qui a donné.
 45. En tant que propriétaire, je veux qu'un lot de gifts (« X a offert N subs ») ne soit compté qu'une fois et non une fois par destinataire, pour que les totaux soient justes.
 46. En tant que propriétaire, je veux que les gifts anonymes soient enregistrés comme tels, pour qu'ils apparaissent dans les totaux sans être attribués.
@@ -138,7 +138,9 @@ Les réponses aux viewers qui s'adressent au bot, leurs tables, leurs outils MCP
   - puis la ville seule : la plus peuplée de ce nom, tous pays confondus ;
   - puis le pays seul, retenu avec son code mais sans coordonnées.
 
-  Un mot seul qui est un nom ou un code de pays (« USA », « Luxembourg ») se lit comme le pays : la ville de ce nom n'est cherchée que dans ce pays, et à défaut le pays est retenu sans coordonnées. Les noms absents du fichier `UK`, `England`, `Scotland`, `Wales` et `Northern Ireland` désignent le Royaume-Uni (`GB`).
+  Un mot seul qui est un nom ou un code de pays (« USA », « Luxembourg ») se lit comme le pays : la ville de ce nom n'est cherchée que dans ce pays, et à défaut le pays est retenu sans coordonnées. Les noms absents du fichier `UK`, `England`, `Scotland`, `Wales` et `Northern Ireland` désignent le Royaume-Uni (`GB`) ; `New Jersey` et `New Mexico`, les États-Unis (`US`).
+
+  Sans virgule, un texte de plusieurs mots qui n'est ni un pays ni une ville est relu avec ses derniers mots comme pays et le reste comme ville (« paris france », « munich - germany »). Si la ville est inconnue dans ce pays, le pays seul est retenu, sauf quand il peut s'agir d'un État américain : un code ISO (« los angeles ca »), autre que `US` et `USA`, ou `Georgia` (« atlanta georgia »).
   Le texte brut est toujours conservé tel que saisi, accents compris ; la recherche ignore accents et casse. Les coordonnées et le code pays restent vides si rien n'est trouvé, et un viewer sans coordonnées n'apparaît pas dans `!closest`. Le pays de la localisation choisit la langue de la ligne de salutation, par une table pays → langue reprise de l'ancien bot.
 - **`!closest`** : au plus 5 autres viewers localisés, dans un rayon de 500 km, triés par distance (haversine calculée en TypeScript). Les alias `!neighbour` et `!neighbor` de l'ancien bot font la même chose.
 - **Salutations** : délai de 8 h par viewer, compté à partir de la salutation effectivement envoyée ; une file envoie au plus un message toutes les 10 s ; choix de la ligne et plages horaires : voir `spec-salutations-heure-locale.md`. Les variables (`#name`, `#atname`, `#icon`, `#follow`, `#twitch`) sont remplacées au moment de l'envoi, `#atname` avant `#name` ; `#name` donne le nom sans `@` et `#atname` la mention, comme dans l'ancien bot ; `#twitch` donne le lien de la chaîne du viewer salué, ou du streamer d'un shoutout.
@@ -149,14 +151,14 @@ Les réponses aux viewers qui s'adressent au bot, leurs tables, leurs outils MCP
   - lecture et bascule des interrupteurs (`get_switches`, `set_switch`) ;
   - lignes de salutation : lister, ajouter, supprimer (`list_salutation_lines`, `add_salutation_line`, `delete_salutation_line`) ;
   - bots ignorés : lister, ajouter, retirer (`list_ignored_bots`, `add_ignored_bot`, `remove_ignored_bot`) ;
-  - localisation d'un viewer : modifier, effacer (`set_viewer_localisation`, `clear_viewer_localisation`) ;
+  - localisation d'un viewer : modifier, effacer (`set_viewer_localisation`, `clear_viewer_localisation`) ; chercher à nouveau toutes celles qui n'ont pas de pays (`retry_localisations`) ;
   - délai de salutation d'un viewer : remettre à zéro (`reset_salutation_delay`) ;
   - données du prochain remerciement (`get_thanks_data`) : soutiens et mods depuis la fin de la période du dernier remerciement publié ;
   - classement d'un mois donné (`get_monthly_ranking`) ;
   - publication d'un texte relu sur Discord, remerciement ou classement (`publish_production`), qui l'enregistre parmi les productions publiées avec sa période.
   
   La rédaction est faite par le client MCP ; le bot ne fait que fournir les données et publier.
-- **Périodes** : toute production compte les soutiens sur une période semi-ouverte [début, fin) ; un remerciement commence à la fin de la période du précédent. Remerciement, classement mensuel et compte rendu agrègent les soutiens de la même façon : par type et par viewer, gifts anonymes ensemble, bots ignorés exclus.
+- **Périodes** : toute production compte les soutiens sur une période semi-ouverte [début, fin) ; un remerciement commence à la fin de la période du précédent. Remerciement, classement mensuel et compte rendu agrègent les soutiens de la même façon : par type et par viewer, gifts anonymes ensemble, bots ignorés exclus. Le remerciement laisse aussi de côté les subs que Twitch (compte `twitch`) ajoute à un lot.
 - **Classement mensuel** : les mois calendaires sont comptés en UTC, bien que la chaîne soit à l'heure du Brésil (BRT, UTC−3), et un stream compte pour le mois où il a commencé. Les gifts anonymes n'y sont pas classés.
 - **Compte rendu de stream** : texte construit par le cœur (titre « Stream summary, <date> (<durée>) », soutiens par type et par viewer, gifts anonymes, raids reçus, nombre de présents et liste des présents), envoyé par le port Discord. Les soutiens comptés vont du début du stream au moment de sa fermeture, délai de 15 minutes compris ; les raids et les présences sont ceux rattachés au stream.
 - **Contrôle des gifts** : la table `gift_notices` garde les tags IRC de chaque gift, tant que la règle des lots (gifts d'un lot reconnus par l'identifiant du lot, gift anonyme au nom de `ananonymousgifter`) n'a pas été vérifiée à la main sur de vrais gifts.

@@ -345,3 +345,89 @@ test('a lone name that is a country means the country, or its city of that name'
     ],
   );
 });
+
+/** City and country code recorded for each text typed in !from. */
+async function placesFor(bot: TestBot, typed: string[]) {
+  const places: Record<string, [unknown, unknown]> = {};
+  for (const text of typed) {
+    await bot.message(alice, `!from ${text}`);
+    const [l] = await localisations(bot);
+    places[text] = [l!.city, l!.iso2];
+  }
+  return places;
+}
+
+test('without a comma, the last words are read as the country and the others as the city', async () => {
+  const bot = await botWithCities();
+
+  assert.deepEqual(await placesFor(bot, ['paris france', 'Sao Paulo Brazil', 'paris united states', 'lyon - france', 'london uk', 'paris ca']), {
+    'paris france': ['Paris', 'FR'],
+    'Sao Paulo Brazil': ['São Paulo', 'BR'],
+    'paris united states': ['Paris', 'US'],
+    'lyon - france': ['Lyon', 'FR'],
+    'london uk': ['London', 'GB'],
+    'paris ca': ['Paris', 'CA'],
+  });
+});
+
+test('without a comma, the country alone is kept when the city is unknown', async () => {
+  const bot = await botWithCities();
+
+  assert.deepEqual(await placesFor(bot, ['ile d’yeu france', 'the netherlands', 'denby village england', 'North Carolina USA']), {
+    'ile d’yeu france': [null, 'FR'],
+    'the netherlands': [null, 'NL'],
+    'denby village england': [null, 'GB'],
+    'North Carolina USA': [null, 'US'],
+  });
+});
+
+test('without a comma, a US state is not taken for the country of the same name or code', async () => {
+  const bot = await botWithCities();
+  const insert = bot.db.prepare(
+    `INSERT INTO cities (city, city_key, ascii_key, latitude, longitude, country, country_key, iso2, iso3, imported_at)
+     VALUES (@city, @key, @key, 1, 1, @country, @countryKey, @iso2, @iso3, '2026-01-01')`,
+  );
+  insert.run({ city: 'Tbilisi', key: 'tbilisi', country: 'Georgia', countryKey: 'georgia', iso2: 'GE', iso3: 'GEO' });
+  insert.run({ city: 'Saint Helier', key: 'saint helier', country: 'Jersey', countryKey: 'jersey', iso2: 'JE', iso3: 'JEY' });
+
+  assert.deepEqual(await placesFor(bot, ['los angeles ca', 'atlanta georgia', 'tbilisi georgia', 'clinton new jersey', 'New Jersey']), {
+    'los angeles ca': [null, null],
+    'atlanta georgia': [null, null],
+    'tbilisi georgia': ['Tbilisi', 'GE'],
+    'clinton new jersey': [null, 'US'],
+    'New Jersey': [null, 'US'],
+  });
+});
+
+test('the localisations without a country are searched again on request; the others are left as they are', async () => {
+  const bot = await startTestCore();
+  await bot.message(alice, '!from paris france'); // no city imported yet: not found
+  await bot.message({ id: '1002', login: 'bob' }, '!from my sofa');
+  await bot.message({ id: '1003', login: 'carol' }, '!from the netherlands');
+  const declared = await bot.sql('SELECT declared_at FROM localisations ORDER BY viewer_id');
+  importCities(bot.db, SAMPLE, bot.clock.now());
+  await bot.message({ id: '1004', login: 'dave' }, '!from Lyon');
+  bot.db.prepare("UPDATE localisations SET city = 'Kept' WHERE viewer_id = '1004'").run();
+  await bot.clock.advanceMinutes(5);
+
+  assert.deepEqual(await bot.core.callTool('retry_localisations', {}), { tried: 3, cities: 1, countries: 1 });
+
+  assert.deepEqual(
+    (await localisations(bot)).map((l) => [l.raw_text, l.city, l.iso2]),
+    [
+      ['paris france', 'Paris', 'FR'],
+      ['my sofa', null, null],
+      ['the netherlands', null, 'NL'],
+      ['Lyon', 'Kept', 'FR'],
+    ],
+  );
+  assert.deepEqual((await bot.sql('SELECT declared_at FROM localisations ORDER BY viewer_id')).slice(0, 3), declared);
+});
+
+test('a word that JavaScript objects know, like « constructor », is an unknown place', async () => {
+  const bot = await botWithCities();
+  assert.deepEqual(await placesFor(bot, ['constructor', 'paris constructor']), {
+    constructor: [null, null],
+    'paris constructor': [null, null],
+  });
+});
