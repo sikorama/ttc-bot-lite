@@ -21,6 +21,7 @@ test('a complete environment gives the configuration, with defaults for the opti
     discordWebhookUrl: 'https://discord.com/api/webhooks/1/abc',
     mcpToken: 'x'.repeat(32),
     mcpPort: 8787,
+    youtubeChannel: 'UCzyCf-jkUW3DGzF2XitYDSw',
     databasePath: 'data/ttc-bot.sqlite',
   });
 });

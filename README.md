@@ -21,6 +21,7 @@ npm start
 | `DISCORD_WEBHOOK_URL` | oui | Webhook Discord des comptes rendus, des productions et des cartes des viewers. |
 | `MCP_TOKEN` | oui | Jeton bearer du serveur MCP, 32 caractères au moins (`openssl rand -hex 32`). |
 | `TWITCH_CHANNEL` | non | Chaîne servie ; `thetangerineclub` par défaut. |
+| `YOUTUBE_CHANNEL` | non | Identifiant de la chaîne YouTube dont les soutiens sont relevés après chaque stream ; celle de The Tangerine Club par défaut. |
 | `MCP_PORT` | non | Port du serveur MCP ; `8787` par défaut. |
 | `DATABASE_PATH` | non | Base SQLite ; `data/ttc-bot.sqlite` par défaut, créée au besoin. |
 

@@ -13,6 +13,7 @@ import { discordWebhook } from './adapters/discordWebhook.ts';
 import { startHelixPoller } from './adapters/helixPoller.ts';
 import { MCP_HOST, MCP_PATH, startMcpServer } from './adapters/mcpServer.ts';
 import { createTmiChat } from './adapters/tmiChat.ts';
+import { youtubeReplays } from './adapters/youtubeReplays.ts';
 
 function log(message: string): void {
   console.log(`${new Date().toISOString()} ${message}`);
@@ -39,6 +40,8 @@ const core = await startCore({
   clock: systemClock,
   chat: tmiChat.chat,
   discord: discordWebhook(config.discordWebhookUrl),
+  youtube: youtubeReplays({ channelId: config.youtubeChannel, log }),
+  log,
   db,
   readOnlyDb,
   botLogin: config.botLogin,

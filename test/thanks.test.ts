@@ -29,10 +29,10 @@ test('without any thanks published, the thanks data covers every support since t
   assert.equal(data.periodStart, null);
   assert.equal(data.periodEnd, '2026-01-05T21:00:00.000Z');
   assert.deepEqual(data.supports, [
-    { viewerId: null, login: null, displayName: null, anonymous: true, type: 'gift', count: 2, quantity: 7, amount: null },
-    { viewerId: '1001', login: 'alice', displayName: 'Alice', anonymous: false, type: 'bits', count: 2, quantity: null, amount: 150 },
-    { viewerId: '1001', login: 'alice', displayName: 'Alice', anonymous: false, type: 'sub', count: 1, quantity: 1, amount: null },
-    { viewerId: '1002', login: 'bob', displayName: 'Bob', anonymous: false, type: 'gift', count: 1, quantity: 3, amount: null },
+    { platform: 'twitch', viewerId: null, login: null, displayName: null, anonymous: true, type: 'gift', count: 2, quantity: 7, amount: null },
+    { platform: 'twitch', viewerId: '1001', login: 'alice', displayName: 'Alice', anonymous: false, type: 'bits', count: 2, quantity: null, amount: 150 },
+    { platform: 'twitch', viewerId: '1001', login: 'alice', displayName: 'Alice', anonymous: false, type: 'sub', count: 1, quantity: 1, amount: null },
+    { platform: 'twitch', viewerId: '1002', login: 'bob', displayName: 'Bob', anonymous: false, type: 'gift', count: 1, quantity: 3, amount: null },
   ]);
 });
 
@@ -114,7 +114,7 @@ test('after a thanks is published, the thanks data covers only what came after i
   assert.equal(next.periodStart, '2026-01-05T20:01:00.000Z');
   assert.equal(next.periodEnd, '2026-01-05T21:12:00.000Z');
   assert.deepEqual(next.supports, [
-    { viewerId: '1001', login: 'alice', displayName: 'Alice', anonymous: false, type: 'bits', count: 1, quantity: null, amount: 100 },
+    { platform: 'twitch', viewerId: '1001', login: 'alice', displayName: 'Alice', anonymous: false, type: 'bits', count: 1, quantity: null, amount: 100 },
   ]);
   assert.deepEqual(next.mods, [{ viewerId: '1003', login: 'carol', displayName: 'Carol' }]);
 });
@@ -155,7 +155,7 @@ test('a tip from a login never seen in the chat is listed under that login', asy
   const data = (await bot.core.callTool('get_thanks_data', {})) as ThanksData;
 
   assert.deepEqual(data.supports, [
-    { viewerId: null, login: 'dave', displayName: null, anonymous: false, type: 'tip', count: 1, quantity: null, amount: 5 },
+    { platform: 'twitch', viewerId: null, login: 'dave', displayName: null, anonymous: false, type: 'tip', count: 1, quantity: null, amount: 5 },
   ]);
 });
 

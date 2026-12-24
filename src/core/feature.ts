@@ -1,12 +1,15 @@
 import type Database from 'better-sqlite3';
 import type { BotEvent, BotEventType, EventOf } from './events.ts';
-import type { ChatSender, Clock, DiscordSender } from './ports.ts';
+import type { ChatSender, Clock, DiscordSender, YoutubeReader } from './ports.ts';
 
 /** What a feature receives to act: the ports, the database and emit(). */
 export interface Context {
   clock: Clock;
   chat: ChatSender;
   discord: DiscordSender;
+  youtube: YoutubeReader;
+  /** Writes a line in the bot's log. */
+  log(message: string): void;
   db: Database.Database;
   /** Connection opened read-only (the same as db when none was given, as in tests). */
   readOnlyDb: Database.Database;

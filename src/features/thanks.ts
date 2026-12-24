@@ -1,13 +1,15 @@
 import type { Context, Feature } from '../core/feature.ts';
 import { lastPublished } from './productions.ts';
 import { supportTotals } from './supports.ts';
+import { youtubeSupportTotals } from './youtubeSupports.ts';
 
 /** Twitch's own account, the gifter of the subs it adds to a viewer's batch. */
 const TWITCH_ID = '12826';
 
 /**
- * Data for the next thanks: supports by viewer and type, anonymous gifts
- * included but not Twitch's own, and the mods seen in the chat (the
+ * Data for the next thanks: Twitch supports by viewer and type, then YouTube
+ * supports by YouTube channel and type, each with its platform. Anonymous gifts are
+ * included but not Twitch's own. With them, the mods seen in the chat (the
  * broadcaster is not thanked),
  * over [periodStart, periodEnd), periodStart being the end of the period of
  * the last published thanks. The bot does not write the thanks: the MCP
@@ -25,6 +27,7 @@ function thanksData(ctx: Context) {
         a.type.localeCompare(b.type),
     )
     .map(({ viewerId, login, displayName, anonymous, type, count, quantity, amount }) => ({
+      platform: 'twitch',
       viewerId,
       login,
       displayName,
@@ -44,7 +47,19 @@ function thanksData(ctx: Context) {
        ORDER BY login`,
     )
     .all({ periodStart, periodEnd });
-  return { periodStart, periodEnd, supports, mods };
+  const youtube = youtubeSupportTotals(ctx.db, periodStart, periodEnd).map(
+    ({ name, type, count, quantity, amount, currency, gift }) => ({
+      platform: 'youtube',
+      name,
+      type,
+      count,
+      quantity,
+      amount,
+      currency,
+      gift,
+    }),
+  );
+  return { periodStart, periodEnd, supports: [...supports, ...youtube], mods };
 }
 
 export const thanks: Feature = {
@@ -52,7 +67,7 @@ export const thanks: Feature = {
   tools: {
     get_thanks_data: {
       description:
-        'Data for the next thanks: supports (by viewer and type, anonymous gifts included) and mods (not the broadcaster) seen from the end of the last published thanks, or from the start of the data, until now. Ignored bots and the subs offered by Twitch itself are left out. Pass periodStart and periodEnd back to publish_production with the reviewed text.',
+        'Data for the next thanks: supports (by viewer and type, anonymous gifts included; platform tells the Twitch ones from the YouTube ones, whose names are YouTube channels and amounts in their own currency) and mods (not the broadcaster) seen from the end of the last published thanks, or from the start of the data, until now. Ignored bots and the subs offered by Twitch itself are left out. Pass periodStart and periodEnd back to publish_production with the reviewed text.',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       run: (_args, ctx) => thanksData(ctx),
     },

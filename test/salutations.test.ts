@@ -5,7 +5,7 @@ import Database from 'better-sqlite3';
 import { startCore } from '../src/core/core.ts';
 import { features } from '../src/features/index.ts';
 import { importCities } from '../src/features/geocoding.ts';
-import { BOT_LOGIN, FakeChat, FakeClock, FakeDiscord, startTestCore, type TestBot } from './support/harness.ts';
+import { BOT_LOGIN, FakeChat, FakeClock, FakeDiscord, FakeYoutube, startTestCore, type TestBot } from './support/harness.ts';
 
 const SAMPLE = fileURLToPath(new URL('./fixtures/worldcities-sample.csv', import.meta.url));
 
@@ -591,7 +591,7 @@ test('a new bot has lines of the morning, the afternoon and the evening, and no 
 test('updating a bot gives their hours to the lines it has, adds those it lacks and leaves the others alone', async () => {
   const clock = new FakeClock(Date.parse('2026-01-05T20:00:00Z'));
   const db = new Database(':memory:');
-  const deps = { clock, chat: new FakeChat(clock), discord: new FakeDiscord(clock), db, botLogin: BOT_LOGIN };
+  const deps = { clock, chat: new FakeChat(clock), discord: new FakeDiscord(clock), youtube: new FakeYoutube(), log() {}, db, botLogin: BOT_LOGIN };
   const before = features.map((f) => ({ ...f, migrations: f.migrations?.filter((m) => m.id !== 'salutations-002') }));
   await startCore({ ...deps, features: before });
   const insert = db.prepare("INSERT INTO salutation_lines (login, language, text, added_at) VALUES (?, ?, ?, '2026-01-01')");

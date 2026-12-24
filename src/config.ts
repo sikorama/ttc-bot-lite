@@ -13,6 +13,8 @@ export interface Config {
   /** Bearer token required by the MCP server. */
   mcpToken: string;
   mcpPort: number;
+  /** Id of the channel's YouTube channel. */
+  youtubeChannel: string;
   databasePath: string;
 }
 
@@ -29,6 +31,8 @@ export const REQUIRED = [
   'DISCORD_WEBHOOK_URL',
   'MCP_TOKEN',
 ] as const;
+
+const DEFAULT_YOUTUBE_CHANNEL = 'UCzyCf-jkUW3DGzF2XitYDSw';
 
 const MIN_MCP_TOKEN_LENGTH = 32;
 
@@ -69,6 +73,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     discordWebhookUrl: get('DISCORD_WEBHOOK_URL'),
     mcpToken,
     mcpPort,
+    youtubeChannel: value('YOUTUBE_CHANNEL') ?? DEFAULT_YOUTUBE_CHANNEL,
     databasePath: value('DATABASE_PATH') ?? DEFAULT_DATABASE_PATH,
   };
 }

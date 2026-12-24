@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { startCore, type Core, type CoreDeps } from '../../src/core/core.ts';
-import type { ChatSender, Clock, DiscordFile, DiscordSender, TimerHandle } from '../../src/core/ports.ts';
+import type { ChatSender, Clock, DiscordFile, DiscordSender, TimerHandle, YoutubeLive, YoutubeReader } from '../../src/core/ports.ts';
 import type { ChatMessage } from '../../src/core/events.ts';
 
 const MINUTE = 60_000;
@@ -30,6 +30,11 @@ export class FakeClock implements Clock {
 
   clearTimeout(handle: TimerHandle): void {
     this.#timers = this.#timers.filter((t) => t.id !== handle);
+  }
+
+  /** Forgets the pending timers, as the end of the process does. */
+  dropTimers(): void {
+    this.#timers = [];
   }
 
   /** Moves time forward, firing due timers in order. */
@@ -106,6 +111,18 @@ export class FakeDiscord implements DiscordSender {
   }
 }
 
+/** YouTube as the test sets it: the lives it shows, or a failure. */
+export class FakeYoutube implements YoutubeReader {
+  lives: YoutubeLive[] = [];
+  failure: string | undefined;
+  readonly asked: { from: string; to: string }[] = [];
+  async livesDuring(from: number, to: number): Promise<YoutubeLive[]> {
+    this.asked.push({ from: new Date(from).toISOString(), to: new Date(to).toISOString() });
+    if (this.failure !== undefined) throw new Error(this.failure);
+    return this.lives;
+  }
+}
+
 export interface ViewerSpec {
   id: string;
   login: string;
@@ -127,7 +144,10 @@ export async function startTestCore(
   const clock = new FakeClock(Date.parse(start));
   const chat = new FakeChat(clock);
   const discord = new FakeDiscord(clock);
-  let core: Core = await startCore({ clock, chat, discord, db, botLogin: BOT_LOGIN, ...options });
+  const youtube = new FakeYoutube();
+  const logs: string[] = [];
+  const log = (message: string) => void logs.push(message);
+  let core: Core = await startCore({ clock, chat, discord, youtube, log, db, botLogin: BOT_LOGIN, ...options });
 
   return {
     get core() {
@@ -136,10 +156,13 @@ export async function startTestCore(
     clock,
     chat,
     discord,
+    youtube,
+    /** What the bot wrote in its log. */
+    logs,
     /** The bot's database, for setup steps run outside the core (e.g. the cities import). */
     db,
     async restart(): Promise<void> {
-      core = await startCore({ clock, chat, discord, db, botLogin: BOT_LOGIN, ...options });
+      core = await startCore({ clock, chat, discord, youtube, log, db, botLogin: BOT_LOGIN, ...options });
     },
     /** Rows of a read-only SQL query, through the MCP SQL tool. */
     async sql(query: string): Promise<Record<string, unknown>[]> {

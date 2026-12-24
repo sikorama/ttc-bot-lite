@@ -17,6 +17,7 @@ import { supports } from './supports.ts';
 import { switches } from './switches.ts';
 import { thanks } from './thanks.ts';
 import { viewers } from './viewers.ts';
+import { youtubeSupports } from './youtubeSupports.ts';
 
 /** Every feature of the bot, in dispatch order. Add one line per feature. */
 export const features: Feature[] = [
@@ -38,4 +39,5 @@ export const features: Feature[] = [
   salutations,
   shoutouts,
   streamSummaries,
+  youtubeSupports,
 ];
