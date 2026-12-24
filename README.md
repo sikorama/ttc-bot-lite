@@ -46,7 +46,7 @@ Sans tunnel ou sans jeton valide, le serveur ne répond pas (`401`).
 
 ## Console
 
-La console est une page web, sur la machine du propriétaire, qui montre les messages adressés au bot pendant un stream, permet d'y répondre à sa place et de garder les bonnes réponses. Le tunnel SSH ouvert et `MCP_TOKEN` dans le `.env` (celui du bot) :
+La console est une page web, sur la machine du propriétaire, qui montre les messages adressés au bot pendant un stream, permet d'y répondre à sa place, de garder les bonnes réponses et d'écrire des lignes pour les raideurs. Le tunnel SSH ouvert et `MCP_TOKEN` dans le `.env` (celui du bot) :
 
 ```sh
 npm run console

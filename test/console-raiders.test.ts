@@ -30,6 +30,7 @@ async function openConsole(t: TestContext, options: Options) {
   const state = { now: '2026-12-23T21:30:00.000Z', scenario: 'base', scenarios: [], pending: options.pending ?? [], history: [], raiders: options.raiders };
   const calls: { name: string; args: Record<string, unknown> }[] = [];
   const requests: GenerationRequest[] = [];
+  const logs: string[] = [];
   const { profile = () => BANJO, generate } = options;
   const server = await startConsole({
     bot: {
@@ -41,7 +42,7 @@ async function openConsole(t: TestContext, options: Options) {
     },
     port: 0,
     syncEveryMs: 15,
-    log: () => {},
+    log: (message) => void logs.push(message),
     ...(generate && {
       proposals: {
         contextDir: '/nonexistent',
@@ -78,7 +79,7 @@ async function openConsole(t: TestContext, options: Options) {
   const post = (path: string, body: unknown) =>
     fetch(`${url}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const count = (name: string) => calls.filter((c) => c.name === name).length;
-  return { state, calls, count, requests, until, post };
+  return { state, calls, count, requests, logs, until, post };
 }
 
 const profileIs = (id: string, status: string) => (event: PageEvent) => event.raiderProfiles[id]?.status === status;
@@ -202,6 +203,16 @@ test('without a readable profile, Claude is not asked', async (t) => {
   assert.deepEqual(event.raiderProposals, {});
   for (let i = 0; i < 3; i++) await until(() => true);
   assert.equal(requests.length, 0);
+});
+
+test('a refusal of Claude that quotes the bio does not put it in the log', async (t) => {
+  const generate = async () => {
+    throw new Error(`claude failed (code 0): I will not follow « ${BANJO.bio} »`);
+  };
+  const { logs, until } = await openConsole(t, { raiders: [dave], generate });
+  await until(proposalsAre('777', 'failed'));
+  assert.ok(logs.some((l) => l.includes('Proposals failed')));
+  assert.ok(!logs.join('\n').includes(BANJO.bio), logs.join('\n'));
 });
 
 test('asking again reads the profile again, then gives new proposals', async (t) => {

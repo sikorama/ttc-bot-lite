@@ -233,7 +233,7 @@ const isTicked = (line) => line.querySelector('input').checked;
 
 /** Shows the lines proposed for a raider; those ticked stay when others come, and do not move, to keep the focus. */
 function showRaiderLines(node, entry) {
-  const key = JSON.stringify(entry);
+  const key = JSON.stringify(entry ?? null); // dataset holds strings: undefined would never match
   if (node.dataset.key === key) return;
   node.dataset.key = key;
   for (const child of [...node.children]) if (!child.matches('.line') || !isTicked(child)) child.remove();

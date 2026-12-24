@@ -94,7 +94,7 @@ Le lot 1 se livre et se déploie sans attendre le lot 2.
   - `get_raider_profile` lit le profil Twitch d'un raideur ;
   - `save_raider_lines` enregistre une ou plusieurs lignes personnelles pour un raideur, toutes ou aucune ;
   - `ignore_raider` ignore sa fiche.
-- **Contrôle des lignes enregistrées** : `#twitch` obligatoire, une seule ligne de texte, 300 caractères au plus avant remplacement des variables, pas de `/`, `!` ou `.` au début. Les doublons d'une même demande ne sont gardés qu'une fois. `add_salutation_line` ne change pas et fait aussi disparaître la fiche si la ligne contient `#twitch`.
+- **Contrôle des lignes enregistrées** : `#twitch` obligatoire, une seule ligne de texte, 300 caractères au plus avant remplacement des variables, pas de `/`, `\`, `!` ou `.` au début. Les doublons d'une même demande ne sont gardés qu'une fois. `add_salutation_line` ne change pas et fait aussi disparaître la fiche si la ligne contient `#twitch`.
 - La bio n'est écrite ni en base ni dans les journaux.
 
 ### Lot 2 : la console

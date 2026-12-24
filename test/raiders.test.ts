@@ -145,6 +145,7 @@ test('one line that cannot be used refuses them all, with the reason', async () 
     [`#twitch ${'x'.repeat(293)}`, /300 characters/],
     ['/ban #name #twitch', /start with/],
     ['!so #name #twitch', /start with/],
+    ['\\ban #name #twitch', /start with/],
     ['.me likes #name #twitch', /start with/],
     ['#icon /ban #name #twitch', /start with/],
     ['  ', /#twitch/],

@@ -91,7 +91,7 @@ Texte modèle d'une réponse, rattaché à un thème.
 _Avoid_ : phrase, template
 
 **Console** :
-Page locale du propriétaire où il voit les interpellations, valide ou écrit les réponses et relit l'historique ; le bot fonctionne sans elle.
+Page locale du propriétaire où il voit les interpellations, valide ou écrit les réponses, relit l'historique et présente les raideurs ; le bot fonctionne sans elle.
 _Avoid_ : interface, dashboard, admin
 
 **Proposition** :

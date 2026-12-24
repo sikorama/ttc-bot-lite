@@ -33,10 +33,12 @@ export interface ProposerOptions extends ProposalSource {
 }
 
 /** One request to the generator. */
-interface Request {
+interface ProposalRequest {
   prompt(): { system: string; input: string };
   /** Those of the answers that can be shown, on one line each. */
   usable(texts: string[]): string[];
+  /** What the log says of a failure. */
+  failure(error: Error): string;
   /** Takes the outcome; false when it is no longer wanted: what it is for is gone, or was asked again meanwhile. */
   settle(outcome: Proposals): boolean;
 }
@@ -51,10 +53,14 @@ function align<Id>(proposals: Map<Id, Proposals>, ids: Id[]): void {
 }
 
 /** The first id whose proposals are waiting, with how to settle them. */
-function firstWaiting<Id>(proposals: Map<Id, Proposals>): { id: Id; settle: Request['settle'] } | undefined {
+function firstWaiting<Id>(proposals: Map<Id, Proposals>): { id: Id; settle: ProposalRequest['settle'] } | undefined {
   for (const [id, asked] of proposals) {
     if (asked.status !== 'waiting') continue;
-    const settle = (outcome: Proposals) => proposals.get(id) === asked && Boolean(proposals.set(id, outcome));
+    const settle = (outcome: Proposals) => {
+      if (proposals.get(id) !== asked) return false;
+      proposals.set(id, outcome);
+      return true;
+    };
     return { id, settle };
   }
   return undefined;
@@ -125,14 +131,14 @@ export class Proposer {
     this.#busy = false;
   }
 
-  #next(): Request | undefined {
+  #next(): ProposalRequest | undefined {
     const reply = firstWaiting(this.#replies);
     if (reply) return { ...this.#replyRequest(reply.id), settle: reply.settle };
     const lines = firstWaiting(this.#raiderLines);
     return lines && { ...this.#raiderRequest(lines.id), settle: lines.settle };
   }
 
-  #replyRequest(id: number): Omit<Request, 'settle'> {
+  #replyRequest(id: number): Omit<ProposalRequest, 'settle'> {
     const { contextDir, random = Math.random } = this.#options;
     const state = this.#state!;
     return {
@@ -141,19 +147,22 @@ export class Proposer {
         input: promptInput(state, state.pending.find((i) => i.id === id)!, random() < RUNNING_JOKE_SHARE),
       }),
       usable: (texts) => texts.filter((t) => t !== '').slice(0, PROPOSALS_PER_INTERPELLATION),
+      failure: (error) => `Proposals failed: ${error.message}`,
     };
   }
 
-  #raiderRequest(id: string): Omit<Request, 'settle'> {
+  #raiderRequest(id: string): Omit<ProposalRequest, 'settle'> {
     const { displayName } = this.#state!.raiders!.find((r) => r.raiderId === id)!;
     const profile = this.#options.profiles.get(id)!;
     return {
       prompt: () => ({ system: RAIDER_INSTRUCTIONS, input: raiderInput(displayName, profile) }),
       usable: (texts) => [...new Set(texts)].filter((t) => !raiderLineProblem(t)).slice(0, LINES_PER_RAIDER),
+      // The error can hold what Claude answered, hence the bio, which must not be logged.
+      failure: () => `Proposals failed for the raider ${displayName}; the reason is not logged, as it could quote their bio.`,
     };
   }
 
-  async #ask({ prompt, usable }: Request): Promise<Proposals> {
+  async #ask({ prompt, usable, failure }: ProposalRequest): Promise<Proposals> {
     const { generate, timeoutMs = TIMEOUT_MS, log } = this.#options;
     const abort = new AbortController();
     let timer: NodeJS.Timeout | undefined;
@@ -170,7 +179,7 @@ export class Proposer {
       if (texts.length === 0) throw new Error('no proposal');
       return { status: 'ready', texts };
     } catch (error) {
-      log(`Proposals failed: ${(error as Error).message}`);
+      log(failure(error as Error));
       return { status: 'failed', texts: [] };
     } finally {
       clearTimeout(timer);

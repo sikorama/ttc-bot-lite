@@ -103,8 +103,8 @@ Le bot revient sur la chaîne après plusieurs mois d'absence. Les viewers vont 
 
 ### Lot 3 : les propositions
 
-- Le service lance `claude -p` sur le poste, avec le compte Claude Code qui y est connecté : aucun outil, aucun serveur MCP, aucun réglage chargé, sortie JSON contrainte à deux textes. Essai fait au cadrage : environ 2 secondes avec Haiku.
-- Une demande par interpellation en attente, une à la fois, abandonnée après 20 secondes. Un échec laisse la saisie manuelle utilisable, et le propriétaire peut demander d'autres propositions.
+- Le service lance `claude -p` sur le poste, avec le compte Claude Code qui y est connecté : aucun outil, aucun serveur MCP, aucun réglage chargé, sortie JSON contrainte à une liste de textes, dont deux au plus sont gardés par interpellation. Essai fait au cadrage : environ 2 secondes avec Haiku.
+- Une demande par interpellation en attente, une à la fois, dans une file partagée avec les fiches de raideur (`spec-raids-shoutouts.md`) où les interpellations passent d'abord ; abandonnée après 20 secondes. Un échec laisse la saisie manuelle utilisable, et le propriétaire peut demander d'autres propositions.
 - Consignes : personnage du bot, en anglais, une phrase courte ; seulement le scénario actif, la musique et les streamers ; ne rien affirmer sur une personne ou un titre absent du contexte ; esquiver politique, religion, santé et vie privée. Le message du chat est transmis comme une donnée à part, jamais mêlé aux consignes. Ton léger et taquin, jamais méchant. Les blagues maison du contexte sont permises environ une fois sur quatre, tirage fait par la console, et les huit dernières réponses envoyées sont transmises pour ne pas être répétées : chaque demande est indépendante, Claude ne peut pas doser seul.
 - Contexte lu dans un dossier local non versionné : un fichier texte libre et l'export CSV de la songlist. Seuls le titre et l'artiste des chansons actives sont transmis ; les lignes d'annonce de l'export, qui ne sont pas des chansons, sont écartées.
 

@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import { ToolError, type Context, type Feature } from '../core/feature.ts';
+import { chatLineProblem } from './chatLine.ts';
 import { pickRandom } from './random.ts';
 import { SQL_NOW, sqlString } from './sql.ts';
 
@@ -241,14 +242,13 @@ export function takeReplyLine(ctx: Context, theme: Theme): string | undefined {
 
 /**
  * The text of a line, trimmed; a ToolError when it is empty, on several lines,
- * or could be read as a chat command. #icon may give nothing, so it does not
- * protect what follows it.
+ * or could be read as a chat command (see chatLineProblem).
  */
 export function replyLineText(value: unknown): string {
   const text = typeof value === 'string' ? value.trim() : '';
   if (text === '') throw new ToolError('text must be a non-empty string.');
-  if (/[\r\n]/.test(text)) throw new ToolError('text must be on a single line.');
-  if (/^(#icon|\s)*[/\\.!]/i.test(text)) throw new ToolError('text must not start with « / », « \\ », « . » or « ! ».');
+  const problem = chatLineProblem(text);
+  if (problem) throw new ToolError(`text ${problem}`);
   return text;
 }
 
