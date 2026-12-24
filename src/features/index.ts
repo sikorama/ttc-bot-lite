@@ -7,6 +7,7 @@ import { localisations } from './localisations.ts';
 import { monthlyRanking } from './monthlyRanking.ts';
 import { presences } from './presences.ts';
 import { productions } from './productions.ts';
+import { raiders } from './raiders.ts';
 import { salutations } from './salutations.ts';
 import { scenarios } from './scenarios.ts';
 import { shoutouts } from './shoutouts.ts';
@@ -38,6 +39,7 @@ export const features: Feature[] = [
   interpellations,
   salutations,
   shoutouts,
+  raiders,
   // Before the stream summary, whose failure would keep the stream's end from it; it posts later.
   youtubeSupports,
   streamSummaries,

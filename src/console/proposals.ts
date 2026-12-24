@@ -1,8 +1,11 @@
+import { raiderLineProblem } from '../features/raiderLines.ts';
 import type { Random } from '../features/random.ts';
 import { MODELS, type Generate, type Model } from './claude.ts';
-import { promptInput, systemPrompt, type BotState } from './prompt.ts';
+import { RAIDER_INSTRUCTIONS, promptInput, raiderInput, systemPrompt, type BotState } from './prompt.ts';
+import type { RaiderProfiles } from './raiderProfiles.ts';
 
 const PROPOSALS_PER_INTERPELLATION = 2;
+const LINES_PER_RAIDER = 3;
 const TIMEOUT_MS = 20_000;
 /** Share of the requests in which a running joke of the channel is welcome: each is written alone, and cannot tell « rarely ». */
 const RUNNING_JOKE_SHARE = 0.25;
@@ -22,15 +25,51 @@ export interface ProposalSource {
 }
 
 export interface ProposerOptions extends ProposalSource {
+  /** Raiders get proposals once their profile is read. */
+  profiles: RaiderProfiles;
   log(message: string): void;
   /** Called when proposals have changed. */
   onChange(): void;
 }
 
-/** Keeps the proposals of the pending interpellations, asking for them one at a time. */
+/** One request to the generator. */
+interface Request {
+  prompt(): { system: string; input: string };
+  /** Those of the answers that can be shown, on one line each. */
+  usable(texts: string[]): string[];
+  /** Takes the outcome; false when it is no longer wanted: what it is for is gone, or was asked again meanwhile. */
+  settle(outcome: Proposals): boolean;
+}
+
+const waiting = (): Proposals => ({ status: 'waiting', texts: [] });
+
+/** Gives waiting proposals to the ids that have none, and forgets the other ids. */
+function align<Id>(proposals: Map<Id, Proposals>, ids: Id[]): void {
+  const wanted = new Set(ids);
+  for (const id of proposals.keys()) if (!wanted.has(id)) proposals.delete(id);
+  for (const id of wanted) if (!proposals.has(id)) proposals.set(id, waiting());
+}
+
+/** The first id whose proposals are waiting, with how to settle them. */
+function firstWaiting<Id>(proposals: Map<Id, Proposals>): { id: Id; settle: Request['settle'] } | undefined {
+  for (const [id, asked] of proposals) {
+    if (asked.status !== 'waiting') continue;
+    const settle = (outcome: Proposals) => proposals.get(id) === asked && Boolean(proposals.set(id, outcome));
+    return { id, settle };
+  }
+  return undefined;
+}
+
+/**
+ * Keeps the proposals of the pending interpellations and of the raider cards,
+ * asking for them one at a time: interpellations first, as a viewer waits.
+ */
 export class Proposer {
   readonly #options: ProposerOptions;
-  readonly #proposals = new Map<number, Proposals>();
+  /** By interpellation id. */
+  readonly #replies = new Map<number, Proposals>();
+  /** By raider id. */
+  readonly #raiderLines = new Map<string, Proposals>();
   #state: BotState | undefined;
   #model: Model = MODELS[0];
   #busy = false;
@@ -42,16 +81,21 @@ export class Proposer {
   /** Takes a new state of the bot: asks for what is missing, forgets what no longer waits. */
   update(state: BotState): void {
     this.#state = state;
-    const pending = new Set(state.pending.map((i) => i.id));
-    for (const id of this.#proposals.keys()) if (!pending.has(id)) this.#proposals.delete(id);
-    for (const id of pending) if (!this.#proposals.has(id)) this.#proposals.set(id, { status: 'waiting', texts: [] });
+    align(this.#replies, state.pending.map((i) => i.id));
+    this.profilesChanged();
+  }
+
+  /** Asks for the lines of the raiders whose profile has just been read; those of a profile being read again are forgotten. */
+  profilesChanged(): void {
+    const raiders = this.#state?.raiders ?? [];
+    align(this.#raiderLines, raiders.map((r) => r.raiderId).filter((id) => this.#options.profiles.get(id)));
     void this.#work();
   }
 
   /** Asks again for the proposals of an interpellation; false when it is not pending. */
   retry(id: unknown): boolean {
-    if (typeof id !== 'number' || !this.#proposals.has(id)) return false;
-    this.#proposals.set(id, { status: 'waiting', texts: [] });
+    if (typeof id !== 'number' || !this.#replies.has(id)) return false;
+    this.#replies.set(id, waiting());
     this.#options.onChange();
     void this.#work();
     return true;
@@ -68,29 +112,49 @@ export class Proposer {
 
   /** What the page shows. */
   view() {
-    return { proposals: Object.fromEntries(this.#proposals), model: this.#model, models: MODELS };
+    const [proposals, raiderProposals] = [Object.fromEntries(this.#replies), Object.fromEntries(this.#raiderLines)];
+    return { proposals, raiderProposals, model: this.#model, models: MODELS };
   }
 
   async #work(): Promise<void> {
     if (this.#busy) return;
     this.#busy = true;
-    for (let next = this.#next(); next; next = this.#next()) {
-      const [id, asked] = next;
-      const result = await this.#ask(id);
-      // Dropped when it no longer waits, or was asked again meanwhile.
-      if (this.#proposals.get(id) !== asked) continue;
-      this.#proposals.set(id, result);
-      this.#options.onChange();
+    for (let request = this.#next(); request; request = this.#next()) {
+      if (request.settle(await this.#ask(request))) this.#options.onChange();
     }
     this.#busy = false;
   }
 
-  #next(): [number, Proposals] | undefined {
-    return [...this.#proposals].find(([, p]) => p.status === 'waiting');
+  #next(): Request | undefined {
+    const reply = firstWaiting(this.#replies);
+    if (reply) return { ...this.#replyRequest(reply.id), settle: reply.settle };
+    const lines = firstWaiting(this.#raiderLines);
+    return lines && { ...this.#raiderRequest(lines.id), settle: lines.settle };
   }
 
-  async #ask(id: number): Promise<Proposals> {
-    const { generate, contextDir, timeoutMs = TIMEOUT_MS, random = Math.random, log } = this.#options;
+  #replyRequest(id: number): Omit<Request, 'settle'> {
+    const { contextDir, random = Math.random } = this.#options;
+    const state = this.#state!;
+    return {
+      prompt: () => ({
+        system: systemPrompt(contextDir),
+        input: promptInput(state, state.pending.find((i) => i.id === id)!, random() < RUNNING_JOKE_SHARE),
+      }),
+      usable: (texts) => texts.filter((t) => t !== '').slice(0, PROPOSALS_PER_INTERPELLATION),
+    };
+  }
+
+  #raiderRequest(id: string): Omit<Request, 'settle'> {
+    const { displayName } = this.#state!.raiders!.find((r) => r.raiderId === id)!;
+    const profile = this.#options.profiles.get(id)!;
+    return {
+      prompt: () => ({ system: RAIDER_INSTRUCTIONS, input: raiderInput(displayName, profile) }),
+      usable: (texts) => [...new Set(texts)].filter((t) => !raiderLineProblem(t)).slice(0, LINES_PER_RAIDER),
+    };
+  }
+
+  async #ask({ prompt, usable }: Request): Promise<Proposals> {
+    const { generate, timeoutMs = TIMEOUT_MS, log } = this.#options;
     const abort = new AbortController();
     let timer: NodeJS.Timeout | undefined;
     // Settles on time whatever the generator does: a stuck one must not hold up the others.
@@ -101,18 +165,10 @@ export class Proposer {
       }, timeoutMs);
     });
     try {
-      const state = this.#state!;
-      const interpellation = state.pending.find((i) => i.id === id)!;
-      const request = {
-        model: this.#model,
-        system: systemPrompt(contextDir),
-        input: promptInput(state, interpellation, random() < RUNNING_JOKE_SHARE),
-        signal: abort.signal,
-      };
-      const texts = await Promise.race([generate(request), timeout]);
-      const usable = texts.map((t) => t.replace(/\s+/g, ' ').trim()).filter((t) => t !== '');
-      if (usable.length === 0) throw new Error('no proposal');
-      return { status: 'ready', texts: usable.slice(0, PROPOSALS_PER_INTERPELLATION) };
+      const answers = await Promise.race([generate({ model: this.#model, ...prompt(), signal: abort.signal }), timeout]);
+      const texts = usable(answers.map((t) => t.replace(/\s+/g, ' ').trim()));
+      if (texts.length === 0) throw new Error('no proposal');
+      return { status: 'ready', texts };
     } catch (error) {
       log(`Proposals failed: ${(error as Error).message}`);
       return { status: 'failed', texts: [] };

@@ -156,6 +156,13 @@ export function personalLines(db: Database.Database, login: string): string[] {
     .all(normalizeLogin(login)) as string[];
 }
 
+/** Adds a personal line to a viewer, by login. */
+export function addPersonalLine(ctx: Context, login: string, text: string): void {
+  ctx.db
+    .prepare('INSERT INTO salutation_lines (login, text, added_at) VALUES (?, ?, ?)')
+    .run(normalizeLogin(login), text, ctx.nowIso());
+}
+
 type HourRange = Pick<SalutationLine, 'from_hour' | 'to_hour'>;
 
 /** True if the line suits the viewer's local hour: a neutral line always does, one with hours needs a known hour. */

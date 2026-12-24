@@ -10,7 +10,9 @@ import { startCore } from './core/core.ts';
 import type { InputEvent } from './core/events.ts';
 import { systemClock } from './core/ports.ts';
 import { discordWebhook } from './adapters/discordWebhook.ts';
+import { helixClient } from './adapters/helixClient.ts';
 import { startHelixPoller } from './adapters/helixPoller.ts';
+import { helixProfiles } from './adapters/helixProfiles.ts';
 import { MCP_HOST, MCP_PATH, startMcpServer } from './adapters/mcpServer.ts';
 import { createTmiChat } from './adapters/tmiChat.ts';
 import { youtubeReplays } from './adapters/youtubeReplays.ts';
@@ -36,11 +38,13 @@ db.pragma('journal_mode = WAL');
 const readOnlyDb = new Database(config.databasePath, { readonly: true, fileMustExist: true });
 
 const tmiChat = createTmiChat({ ...config, log });
+const helix = helixClient(config);
 const core = await startCore({
   clock: systemClock,
   chat: tmiChat.chat,
   discord: discordWebhook(config.discordWebhookUrl),
   youtube: youtubeReplays({ channelId: config.youtubeChannel, log }),
+  twitch: helixProfiles(helix),
   log,
   db,
   readOnlyDb,
@@ -62,7 +66,8 @@ tmiChat.listen(handle);
 await tmiChat.connect();
 
 const poller = startHelixPoller({
-  ...config,
+  helix,
+  channel: config.channel,
   clock: systemClock,
   onObservation: async (observation) => handle(observation),
   log,

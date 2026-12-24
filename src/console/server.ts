@@ -3,6 +3,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { BotRefusal, BotTokenError, type BotClient } from './botClient.ts';
 import type { BotState } from './prompt.ts';
+import { RaiderProfiles } from './raiderProfiles.ts';
 import { Proposer, type ProposalSource } from './proposals.ts';
 
 /** Only loopback: the console is for the owner, on their own machine. */
@@ -64,6 +65,8 @@ const ACTIONS: Record<string, (body: Record<string, unknown>) => { tool: string;
   }),
   '/api/ignore': ({ id }) => ({ tool: 'ignore_interpellation', args: { id } }),
   '/api/review': ({ id, toReview }) => ({ tool: 'review_interpellation', args: { id, to_review: toReview } }),
+  '/api/raider/save': ({ raiderId, lines }) => ({ tool: 'save_raider_lines', args: { raider_id: raiderId, lines } }),
+  '/api/raider/ignore': ({ raiderId }) => ({ tool: 'ignore_raider', args: { raider_id: raiderId } }),
 };
 
 /**
@@ -117,12 +120,16 @@ export function startConsole(options: ConsoleOptions): Promise<http.Server> {
   let syncing = false;
   let syncAgain = false;
   let last: ConsoleEvent | undefined;
-  const proposer = options.proposals && new Proposer({ ...options.proposals, log, onChange: publish });
+  const profiles = new RaiderProfiles(bot, () => {
+    proposer?.profilesChanged();
+    publish();
+  });
+  const proposer = options.proposals && new Proposer({ ...options.proposals, profiles, log, onChange: publish });
 
   /** Tells every page what is known now. */
   function publish(): void {
     if (!last) return;
-    const event = JSON.stringify({ ...last, ...proposer?.view() });
+    const event = JSON.stringify({ ...last, ...proposer?.view(), raiderProfiles: profiles.view() });
     for (const page of pages) page.write(`data: ${event}\n\n`);
   }
 
@@ -147,7 +154,11 @@ export function startConsole(options: ConsoleOptions): Promise<http.Server> {
     syncing = false;
     if (event.connected !== last?.connected) log(event.connected ? 'Bot: connected' : `Bot: out of reach (${event.error})`);
     last = event;
-    if (event.connected) proposer?.update(event.state as BotState);
+    if (event.connected) {
+      const state = event.state as BotState;
+      profiles.update(state.raiders ?? []);
+      proposer?.update(state);
+    }
     publish();
     if (pages.size > 0) timer = setTimeout(() => void sync(), syncAgain ? 0 : syncEveryMs);
   }
@@ -166,6 +177,10 @@ export function startConsole(options: ConsoleOptions): Promise<http.Server> {
   async function act(path: string, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     if (proposer && path === '/api/propose') {
       if (!proposer.retry((await readJson(req)).id)) throw new RequestError(422, 'This interpellation is not waiting.');
+      return sendJson(res, 200, {});
+    }
+    if (path === '/api/raider/propose') {
+      if (!profiles.reread((await readJson(req)).raiderId)) throw new RequestError(422, 'This raider has no card.');
       return sendJson(res, 200, {});
     }
     if (proposer && path === '/api/model') {

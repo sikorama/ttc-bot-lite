@@ -7,6 +7,8 @@ import {
   type DiscordFile,
   type DiscordSender,
   type TimerHandle,
+  type TwitchProfile,
+  type TwitchReader,
   type YoutubeLive,
   type YoutubeReader,
 } from '../../src/core/ports.ts';
@@ -132,6 +134,17 @@ export class FakeYoutube implements YoutubeReader {
   }
 }
 
+/** Twitch as the test sets it: the profiles of its channels by id, or how it fails. */
+export class FakeTwitch implements TwitchReader {
+  readonly profiles = new Map<string, TwitchProfile>();
+  failure: Promise<never> | undefined;
+  readonly asked: string[] = [];
+  async profile(id: string): Promise<TwitchProfile | null> {
+    this.asked.push(id);
+    return this.failure ?? this.profiles.get(id) ?? null;
+  }
+}
+
 export interface ViewerSpec {
   id: string;
   login: string;
@@ -154,9 +167,10 @@ export async function startTestCore(
   const chat = new FakeChat(clock);
   const discord = new FakeDiscord(clock);
   const youtube = new FakeYoutube();
+  const twitch = new FakeTwitch();
   const logs: string[] = [];
   const log = (message: string) => void logs.push(message);
-  let core: Core = await startCore({ clock, chat, discord, youtube, log, db, botLogin: BOT_LOGIN, ...options });
+  let core: Core = await startCore({ clock, chat, discord, youtube, twitch, log, db, botLogin: BOT_LOGIN, ...options });
 
   return {
     get core() {
@@ -166,12 +180,13 @@ export async function startTestCore(
     chat,
     discord,
     youtube,
+    twitch,
     /** What the bot wrote in its log. */
     logs,
     /** The bot's database, for setup steps run outside the core (e.g. the cities import). */
     db,
     async restart(): Promise<void> {
-      core = await startCore({ clock, chat, discord, youtube, log, db, botLogin: BOT_LOGIN, ...options });
+      core = await startCore({ clock, chat, discord, youtube, twitch, log, db, botLogin: BOT_LOGIN, ...options });
     },
     /** Rows of a read-only SQL query, through the MCP SQL tool. */
     async sql(query: string): Promise<Record<string, unknown>[]> {

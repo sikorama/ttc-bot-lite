@@ -84,6 +84,23 @@ export interface YoutubeReader {
   livesDuring(from: number, to: number): Promise<YoutubeLive[]>;
 }
 
+/** What a streamer says of their channel, written by them. */
+export interface TwitchProfile {
+  /** Empty when they wrote none. */
+  bio: string;
+  /** The last category they streamed in; empty when there is none. */
+  category: string;
+  /** Title of the last stream, or of the one in progress. */
+  title: string;
+  tags: string[];
+}
+
+/** Reads Twitch channels. */
+export interface TwitchReader {
+  /** The profile of a Twitch id, null when the channel no longer exists. Throws when Twitch cannot be read. */
+  profile(id: string): Promise<TwitchProfile | null>;
+}
+
 export const systemClock: Clock = {
   now: () => Date.now(),
   setTimeout: (fn, ms) => setTimeout(fn, ms),

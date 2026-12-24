@@ -15,6 +15,7 @@ import {
   setToReview,
   withdrawReply,
 } from './interpellationLog.ts';
+import { raiderCards } from './raiders.ts';
 import { personalLines, renderLineFor, startSalutationDelay } from './salutations.ts';
 import {
   activeScenario,
@@ -311,6 +312,7 @@ export const interpellations: Feature = {
             .reverse()
             .map((i) => ({ ...i, personalLines: personalLines(db, i.login) })),
           history: all.filter((i) => i.status !== 'pending'),
+          raiders: raiderCards(db),
         };
       },
     },

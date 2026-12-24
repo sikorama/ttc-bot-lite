@@ -18,6 +18,7 @@ h2 { margin: 0 0 10px; font-size: 1rem; }
 #status { margin: 0; color: var(--soft); }
 #status.bad { color: var(--bad); font-weight: 600; }
 main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 28px; padding: 20px; }
+main section + section { margin-top: 28px; }
 .empty { color: var(--soft); }
 .card { margin-bottom: 12px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
 .waiting { border-left: 4px solid var(--accent); }
@@ -31,6 +32,10 @@ main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 4
 .proposals { display: grid; gap: 6px; margin: 8px 0; }
 .proposals .proposal { text-align: left; }
 .proposals .again { justify-self: start; font-size: .875rem; }
+.meta a { color: inherit; }
+.about.bad { color: var(--bad); }
+.line { display: flex; gap: 8px; align-items: flex-start; }
+.line input { width: 1.1rem; height: 1.1rem; margin-top: 10px; accent-color: var(--accent); }
 #model { order: 1; margin-left: auto; color: var(--soft); font-size: .9rem; }
 .error { margin: 6px 0 0; color: var(--bad); }
 textarea { display: block; width: 100%; min-height: 3.2em; padding: 8px; resize: vertical; font: inherit; color: inherit;

@@ -81,7 +81,7 @@ test('the console synchronizes with the bot while a page is open, and only then'
   assert.equal(bot.count('sync_console'), 0);
 
   const page = await openPage(url);
-  assert.deepEqual(await page.next(), { connected: true, state: STATE });
+  assert.deepEqual(await page.next(), { connected: true, state: STATE, raiderProfiles: {} });
   await page.next();
   assert.ok(bot.count('sync_console') >= 2);
 

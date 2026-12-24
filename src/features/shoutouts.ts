@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import type { ChatMessage, Raid } from '../core/events.ts';
 import { ToolError, type Context, type Feature } from '../core/feature.ts';
+import { hasLink } from './raiderLines.ts';
 import { pickRandom, without } from './random.ts';
 import { channelLink, personalLines, rememberShoutout, renderLine } from './salutations.ts';
 import { SQL_NOW, sqlString } from './sql.ts';
@@ -19,11 +20,6 @@ const DEFAULT_SHOUTOUT_LINES = [
   "One more tab won't hurt: #name is right here #twitch #icon",
   'My circuits recommend #name! #follow #twitch #icon',
 ];
-
-/** True if the line gives the link to the streamer's channel. */
-function hasLink(text: string): boolean {
-  return /#twitch/i.test(text);
-}
 
 function shoutoutLines(db: Database.Database): string[] {
   return db.prepare('SELECT text FROM shoutout_lines ORDER BY id').pluck().all() as string[];

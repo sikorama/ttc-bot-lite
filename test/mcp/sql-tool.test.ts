@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { startCore } from '../../src/core/core.ts';
-import { FakeChat, FakeClock, FakeDiscord, FakeYoutube, startTestCore } from '../support/harness.ts';
+import { FakeChat, FakeClock, FakeDiscord, FakeTwitch, FakeYoutube, startTestCore } from '../support/harness.ts';
 
 const COUNT_TO_5000 = `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
   SELECT i FROM n`;
@@ -88,7 +88,7 @@ test('query_sql works over a read-only connection to the database file', async (
     db.close();
   });
   const clock = new FakeClock(Date.parse('2026-01-05T20:00:00Z'));
-  const core = await startCore({ clock, chat: new FakeChat(clock), discord: new FakeDiscord(clock), youtube: new FakeYoutube(), log() {}, db, readOnlyDb, botLogin: 'thetangerinebot' });
+  const core = await startCore({ clock, chat: new FakeChat(clock), discord: new FakeDiscord(clock), youtube: new FakeYoutube(), twitch: new FakeTwitch(), log() {}, db, readOnlyDb, botLogin: 'thetangerinebot' });
 
   const result = (await core.callTool('query_sql', { sql: "SELECT login FROM ignored_bots WHERE login = 'nightbot'" })) as {
     rows: unknown[];

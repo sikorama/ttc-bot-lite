@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 import type { BotEvent, BotEventType, EventOf } from './events.ts';
-import type { ChatSender, Clock, DiscordSender, YoutubeReader } from './ports.ts';
+import type { ChatSender, Clock, DiscordSender, TwitchReader, YoutubeReader } from './ports.ts';
 
 /** What a feature receives to act: the ports, the database and emit(). */
 export interface Context {
@@ -8,6 +8,7 @@ export interface Context {
   chat: ChatSender;
   discord: DiscordSender;
   youtube: YoutubeReader;
+  twitch: TwitchReader;
   /** Writes a line in the bot's log. */
   log(message: string): void;
   db: Database.Database;

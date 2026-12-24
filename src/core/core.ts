@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3';
 import type { BotEvent, InputEvent } from './events.ts';
 import { ToolError, type Context, type Feature, type Tool } from './feature.ts';
 import { migrate } from './migrations.ts';
-import type { ChatSender, Clock, DiscordSender, YoutubeReader } from './ports.ts';
+import type { ChatSender, Clock, DiscordSender, TwitchReader, YoutubeReader } from './ports.ts';
 import { features as defaultFeatures } from '../features/index.ts';
 import { isIgnoredBot } from '../features/ignoredBots.ts';
 
@@ -11,6 +11,7 @@ export interface CoreDeps {
   chat: ChatSender;
   discord: DiscordSender;
   youtube: YoutubeReader;
+  twitch: TwitchReader;
   log(message: string): void;
   db: Database.Database;
   /** A second connection to the same file, opened with { readonly: true }, for the SQL tool. */
@@ -41,7 +42,7 @@ export interface Core {
 /** Builds the core: applies migrations, then runs each feature's startup step. */
 export async function startCore(deps: CoreDeps): Promise<Core> {
   const features = deps.features ?? defaultFeatures;
-  const { clock, chat, discord, youtube, log, db } = deps;
+  const { clock, chat, discord, youtube, twitch, log, db } = deps;
 
   const tools = new Map<string, Tool>();
   for (const feature of features) {
@@ -56,6 +57,7 @@ export async function startCore(deps: CoreDeps): Promise<Core> {
     chat,
     discord,
     youtube,
+    twitch,
     log,
     db,
     readOnlyDb: deps.readOnlyDb ?? db,

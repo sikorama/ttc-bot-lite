@@ -14,11 +14,17 @@
       <p id="status" role="status">Connexion…</p>
     </header>
     <main>
-      <section>
-        <h2>En attente</h2>
-        <p id="no-pending" class="empty">Personne n'attend de réponse.</p>
-        <div id="pending"></div>
-      </section>
+      <div>
+        <section>
+          <h2>En attente</h2>
+          <p id="no-pending" class="empty">Personne n'attend de réponse.</p>
+          <div id="pending"></div>
+        </section>
+        <section id="raiders-section" hidden>
+          <h2>Raideurs à présenter</h2>
+          <div id="raiders"></div>
+        </section>
+      </div>
       <section>
         <h2>Historique du stream</h2>
         <p id="no-history" class="empty">Aucun message adressé au bot.</p>

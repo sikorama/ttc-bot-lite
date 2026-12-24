@@ -1,4 +1,4 @@
-// The console page. Everything that comes from the chat is set as text
+// The console page. Everything that comes from the chat or from Twitch is set as text
 // (textContent, value), never as HTML.
 
 const MAX_LENGTH = 200;
@@ -195,16 +195,112 @@ function historyCard(interpellation) {
   return card;
 }
 
+const PROFILE_NOTES = {
+  reading: 'Lecture du profil Twitch…',
+  gone: "Cette chaîne n'existe plus.",
+};
+
+/** What Twitch says of a raider, or why it is not known. */
+function showProfile(node, entry = { status: 'reading' }) {
+  const key = JSON.stringify(entry);
+  if (node.dataset.key === key) return;
+  node.dataset.key = key;
+  const about = (textContent) => el('p', { className: 'about', textContent });
+  if (entry.status === 'failed') {
+    return node.replaceChildren(el('p', { className: 'about bad', textContent: `Profil illisible (${entry.error})` }));
+  }
+  if (entry.status !== 'ready') return node.replaceChildren(about(PROFILE_NOTES[entry.status]));
+  const { bio, category, title, tags } = entry.profile;
+  const stream = [category, title].filter(Boolean).join(' · ');
+  node.replaceChildren(
+    el('p', { className: 'message', textContent: bio || '(pas de bio)' }),
+    ...(stream ? [about(`Dernier stream : ${stream}`)] : []),
+    ...(tags.length > 0 ? [about(`Tags : ${tags.join(', ')}`)] : []),
+  );
+}
+
+/** A line proposed for a raider: ticked to be saved, which editing it does too. */
+function proposedLine(text) {
+  const tick = el('input', { type: 'checkbox' });
+  tick.setAttribute('aria-label', 'Enregistrer cette ligne');
+  const input = el('textarea', { value: text });
+  input.setAttribute('aria-label', 'Ligne proposée');
+  input.addEventListener('input', () => (tick.checked = true));
+  return el('div', { className: 'line' }, tick, input);
+}
+
+const isTicked = (line) => line.querySelector('input').checked;
+
+/** Shows the lines proposed for a raider; those ticked stay when others come, and do not move, to keep the focus. */
+function showRaiderLines(node, entry) {
+  const key = JSON.stringify(entry);
+  if (node.dataset.key === key) return;
+  node.dataset.key = key;
+  for (const child of [...node.children]) if (!child.matches('.line') || !isTicked(child)) child.remove();
+  if (!entry) return;
+  node.append(...entry.texts.map(proposedLine));
+  if (entry.status === 'waiting') node.append(el('p', { className: 'note', textContent: 'Claude réfléchit…' }));
+  if (entry.status === 'failed') node.append(el('p', { className: 'note', textContent: "Claude n'a rien proposé d'utilisable." }));
+}
+
+function raiderCard({ raiderId }) {
+  const card = el('article', { className: 'card' });
+  const name = el('strong');
+  const link = el('a', { target: '_blank', rel: 'noreferrer' }, name);
+  const raid = el('span');
+  const profile = el('div');
+  const lines = el('div', { className: 'proposals' });
+  const own = el('textarea', { placeholder: 'Ta propre ligne (en anglais), avec #twitch pour le lien ; #name, #atname, #follow, #icon' });
+  own.setAttribute('aria-label', 'Ta propre ligne');
+  const error = el('p', { className: 'error', role: 'alert', hidden: true });
+
+  const save = el('button', { type: 'button', className: 'primary', textContent: 'Enregistrer' });
+  save.addEventListener('click', () => {
+    const texts = [...lines.querySelectorAll('.line')].filter(isTicked).map((line) => line.querySelector('textarea').value);
+    if (own.value.trim()) texts.push(own.value);
+    if (texts.length > 0) return act(card, '/api/raider/save', { raiderId, lines: texts });
+    error.textContent = 'Coche une ligne ou écris la tienne.';
+    error.hidden = false;
+  });
+  const ignore = el('button', { type: 'button', textContent: 'Ignorer' });
+  ignore.addEventListener('click', () => act(card, '/api/raider/ignore', { raiderId }));
+  const again = el('button', { type: 'button', textContent: 'Autres propositions' });
+  again.addEventListener('click', () => act(card, '/api/raider/propose', { raiderId }));
+
+  /** The card is kept from a raid to the next, for what is being typed not to be lost. */
+  card.showRaid = ({ login, displayName, raidedAt, viewerCount }) => {
+    name.textContent = displayName;
+    link.href = `https://twitch.tv/${encodeURIComponent(login)}`;
+    const date = new Date(raidedAt).toLocaleString('fr', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+    raid.textContent = `raid du ${date} · ${viewerCount} viewer${viewerCount > 1 ? 's' : ''}`;
+  };
+  card.showTwitch = (event) => {
+    showProfile(profile, event.raiderProfiles[raiderId]);
+    showRaiderLines(lines, event.raiderProposals?.[raiderId]);
+    again.textContent = event.raiderProposals ? 'Autres propositions' : 'Relire le profil';
+  };
+  card.append(el('div', { className: 'meta' }, link, raid), profile, lines, own);
+  card.append(el('div', { className: 'actions' }, save, ignore, again), error);
+  return card;
+}
+
+function showRaiders(raiders = []) {
+  showCards(byId('raiders'), raiders, (raider) => raider.raiderId, raiderCard);
+  raiders.forEach((raider, i) => byId('raiders').children[i].showRaid(raider));
+  byId('raiders-section').hidden = raiders.length === 0;
+}
+
+const interpellationKey = ({ id, status, toReview, reply }) => JSON.stringify([id, status, toReview, reply]);
+
 /**
- * Shows the interpellations in a list, in order. A card is kept as long as
- * its interpellation has not changed, so what is being typed is not lost.
+ * Shows items in a list, in order. A card is kept as long as the key of its
+ * item has not changed, so what is being typed is not lost.
  */
-function showCards(list, interpellations, build) {
+function showCards(list, items, keyOf, build) {
   const known = new Map([...list.children].map((card) => [card.dataset.key, card]));
-  const cards = interpellations.map((interpellation) => {
-    const { id, status, toReview, reply } = interpellation;
-    const key = JSON.stringify([id, status, toReview, reply]);
-    const card = known.get(key) ?? build(interpellation);
+  const cards = items.map((item) => {
+    const key = keyOf(item);
+    const card = known.get(key) ?? build(item);
     card.dataset.key = key;
     return card;
   });
@@ -238,8 +334,9 @@ function showState(state) {
     for (const select of document.querySelectorAll('select.themes')) fillThemes(select);
   }
 
-  showCards(byId('pending'), state.pending, pendingCard);
-  showCards(byId('history'), state.history, historyCard);
+  showCards(byId('pending'), state.pending, interpellationKey, pendingCard);
+  showCards(byId('history'), state.history, interpellationKey, historyCard);
+  showRaiders(state.raiders);
   byId('no-pending').hidden = state.pending.length > 0;
   byId('no-history').hidden = state.history.length > 0;
   document.title = `${state.pending.length > 0 ? `(${state.pending.length}) ` : ''}Console TTC Bot`;
@@ -259,6 +356,7 @@ events.onmessage = (message) => {
   const event = JSON.parse(message.data);
   if (event.connected) showState(event.state);
   for (const card of byId('pending').children) card.showProposals(event.proposals?.[JSON.parse(card.dataset.key)[0]]);
+  for (const card of byId('raiders').children) card.showTwitch(event);
   showModel(event);
   if (!event.connected) setStatus(`${FAILURES[event.reason]} (${event.error})`, true);
 };
