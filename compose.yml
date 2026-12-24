@@ -12,6 +12,7 @@ services:
       DATABASE_PATH: /data/ttc-bot.sqlite
     volumes:
       - ${DATA_DIR:-./data}:/data
+      - ${BACKUP_DIR:-./data/backups}:/backups
       - ${CITIES_DIR:-./cities}:/cities:ro
     logging:
       driver: json-file
