@@ -1,8 +1,9 @@
 import type Database from 'better-sqlite3';
 import type { ChatMessage, Raid } from '../core/events.ts';
 import { ToolError, type Context, type Feature } from '../core/feature.ts';
-import { pickRandom } from './random.ts';
-import { channelLink, personalLines, rememberShoutout, renderLine, sqlString, without } from './salutations.ts';
+import { pickRandom, without } from './random.ts';
+import { channelLink, personalLines, rememberShoutout, renderLine } from './salutations.ts';
+import { SQL_NOW, sqlString } from './sql.ts';
 import { currentStream } from './streams.ts';
 import { parseCommand } from './commands.ts';
 import { isSwitchOn } from './switches.ts';
@@ -100,7 +101,7 @@ export const shoutouts: Feature = {
         added_at TEXT NOT NULL
       );
       INSERT INTO shoutout_lines (text, added_at) VALUES
-      ${DEFAULT_SHOUTOUT_LINES.map((text) => `(${sqlString(text)}, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`).join(',\n      ')};`,
+      ${DEFAULT_SHOUTOUT_LINES.map((text) => `(${sqlString(text)}, ${SQL_NOW})`).join(',\n      ')};`,
     },
   ],
   tools: {

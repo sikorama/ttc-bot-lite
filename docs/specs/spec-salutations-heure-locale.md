@@ -26,7 +26,7 @@ Le bot connaît le pays et souvent la ville des viewers qui ont fait `!from`, ma
 8. En tant que viewer dont le `!from` n'a pas été reconnu, je veux être salué comme un viewer sans localisation.
 9. En tant que viewer sans localisation ni ligne personnelle, je veux être quand même salué, par le scénario temporaire ou par une ligne neutre en anglais.
 10. En tant que viewer avec une ligne personnelle et un pays reconnu, je veux recevoir le plus souvent ma ligne personnelle, et parfois une ligne de ma langue.
-11. En tant que viewer avec une ligne personnelle sans pays reconnu, je veux toujours recevoir une de mes lignes personnelles.
+11. En tant que viewer avec une ligne personnelle sans pays reconnu, je veux toujours recevoir une de mes lignes personnelles, sauf si la seule que j'ai vient de servir à mon shoutout.
 12. En tant que viewer localisé, je veux être salué dans ma langue une fois sur deux pendant un scénario temporaire, pour que mon `!from` se voie sans effacer le scénario.
 13. En tant que viewer qui change de localisation, je veux que la salutation suivante suive la nouvelle ; après `!forget`, je veux être salué comme un viewer sans localisation.
 14. En tant que viewer salué après une attente dans la file, je veux que l'heure retenue soit celle de l'envoi.
@@ -53,6 +53,8 @@ Le bot connaît le pays et souvent la ville des viewers qui ont fait `!from`, ma
 | avec ligne personnelle | 80 % personnelle, 20 % langue | personnelle |
 | sans, scénario temporaire avec salutations | 50 % langue, 50 % scénario | scénario |
 | sans, hors scénario temporaire | langue | anglais, lignes neutres |
+
+La ligne personnelle utilisée par un shoutout du viewer dans les 8 heures précédentes est écartée ; s'il n'en a pas d'autre, il est salué comme un viewer sans ligne personnelle.
 
 La règle des 80/20 vaut aussi pendant un scénario temporaire.
 

@@ -19,7 +19,7 @@ export interface CoreDeps {
   botLogin: string;
   /** Shortest and longest wait before an automatic reply; 5 to 20 seconds by default, as a person would take. */
   replyDelayMs?: [number, number];
-  /** Source of the picks among salutations; Math.random by default. */
+  /** Source of the picks among salutations and shoutouts; Math.random by default. */
   random?: () => number;
   features?: Feature[];
 }

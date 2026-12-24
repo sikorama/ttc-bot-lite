@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import { ToolError, type Context, type Feature } from '../core/feature.ts';
 import { pickRandom } from './random.ts';
+import { SQL_NOW, sqlString } from './sql.ts';
 
 /** The permanent scenario, used when no temporary one is active or when that one says nothing. */
 export const BASE_SCENARIO = 'base';
@@ -88,12 +89,6 @@ const COMEBACK_CONTENT: ScenarioContent = {
 };
 
 const COMEBACK_PERIOD = { startsAt: '2026-12-23T00:00:00.000Z', endsAt: '2026-12-31T12:00:00.000Z' };
-
-function sqlString(text: string): string {
-  return `'${text.replaceAll("'", "''")}'`;
-}
-
-const SQL_NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
 /** SQL that inserts a scenario with its themes and lines, for a migration. */
 function insertScenarioSql(name: string, content: ScenarioContent, period?: { startsAt: string; endsAt: string }): string {

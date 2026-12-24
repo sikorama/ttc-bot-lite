@@ -3,8 +3,9 @@ import type { ChatMessage, ViewerIdentity } from '../core/events.ts';
 import { ToolError, type Context, type Feature } from '../core/feature.ts';
 import { awaitsReply } from './interpellationLog.ts';
 import { localHour } from './localTime.ts';
-import { pickRandom, type Random } from './random.ts';
+import { pickRandom, without, type Random } from './random.ts';
 import { scenarioSalutationLines } from './scenarios.ts';
+import { SQL_NOW, sqlString } from './sql.ts';
 import { currentStream } from './streams.ts';
 import { isSwitchOn } from './switches.ts';
 import { knownViewerId, normalizeLogin } from './viewers.ts';
@@ -46,10 +47,6 @@ export const DEFAULT_LANGUAGE_LINES: Record<string, string[]> = {
   pt: ['Olá #name #icon', 'Oi #name #icon', 'como vai? #name', 'como está? #name', 'todo bem? #name'],
   ru: ['Привет #name #icon'],
 };
-
-export function sqlString(text: string): string {
-  return `'${text.replaceAll("'", "''")}'`;
-}
 
 /**
  * Language lines guaranteed by the migration salutations-002: text, then the
@@ -134,7 +131,7 @@ function guaranteeLine(language: string, text: string, from?: number, to?: numbe
   const [fromHour, toHour] = [from ?? 'NULL', to ?? 'NULL'];
   return `UPDATE salutation_lines SET from_hour = ${fromHour}, to_hour = ${toHour} WHERE ${same};
       INSERT INTO salutation_lines (language, text, from_hour, to_hour, added_at)
-        SELECT '${language}', ${sqlString(text)}, ${fromHour}, ${toHour}, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        SELECT '${language}', ${sqlString(text)}, ${fromHour}, ${toHour}, ${SQL_NOW}
         WHERE NOT EXISTS (SELECT 1 FROM salutation_lines WHERE ${same});`;
 }
 
@@ -214,12 +211,6 @@ function pickGroup(ctx: Context, first: string[], share: number, second: string[
   return ctx.random() < share ? first : second;
 }
 
-/** The lines without the last one sent, unless there is no other. */
-export function without(lines: string[], last: string | undefined): string[] {
-  const others = lines.filter((text) => text !== last);
-  return others.length > 0 ? others : lines;
-}
-
 /**
  * Lines for a place: of its language if any suits the hour, else in English.
  * Lines of the hour and neutral lines share the draw equally; when only
@@ -245,19 +236,19 @@ const PERSONAL_SHARE = 0.8;
 const SCENARIO_SHARE = 0.5;
 
 /** The personal line of each streamer's last shoutout, by login, per core: forgotten at a restart. */
-const shoutoutLines = new WeakMap<Context, Map<string, { text: string; at: number }>>();
+const shoutoutPersonalLines = new WeakMap<Context, Map<string, { text: string; at: number }>>();
 
 /** Remembers the personal line a streamer was just recommended with, so that their next salutation is another one. */
 export function rememberShoutout(ctx: Context, login: string, text: string): void {
-  let lines = shoutoutLines.get(ctx);
-  if (!lines) shoutoutLines.set(ctx, (lines = new Map()));
+  let lines = shoutoutPersonalLines.get(ctx);
+  if (!lines) shoutoutPersonalLines.set(ctx, (lines = new Map()));
   lines.set(normalizeLogin(login), { text, at: ctx.clock.now() });
 }
 
 /** The personal lines a viewer may be greeted with: not the one of a shoutout they had in the last 8 hours, even if it is the only one. */
-function greetingPersonalLines(ctx: Context, login: string): string[] {
+function salutationPersonalLines(ctx: Context, login: string): string[] {
   const lines = personalLines(ctx.db, login);
-  const shoutout = shoutoutLines.get(ctx)?.get(normalizeLogin(login));
+  const shoutout = shoutoutPersonalLines.get(ctx)?.get(normalizeLogin(login));
   if (!shoutout || ctx.clock.now() - shoutout.at >= SALUTATION_DELAY_MS) return lines;
   return lines.filter((text) => text !== shoutout.text);
 }
@@ -269,7 +260,7 @@ function greetingPersonalLines(ctx: Context, login: string): string[] {
  * Not `last`, the line of the previous salutation, when there are others.
  */
 function salutationLine(ctx: Context, viewer: ViewerIdentity, last: string | undefined): string | undefined {
-  const personal = greetingPersonalLines(ctx, viewer.login);
+  const personal = salutationPersonalLines(ctx, viewer.login);
   const own = without(personal.length > 0 ? personal : scenarioSalutationLines(ctx), last);
   const place = placeOf(ctx, viewer.id);
   const ownShare = personal.length > 0 ? PERSONAL_SHARE : SCENARIO_SHARE;
@@ -486,7 +477,7 @@ export const salutations: Feature = {
       INSERT INTO salutation_lines (language, text, added_at) VALUES
       ${Object.entries(DEFAULT_LANGUAGE_LINES)
         .flatMap(([language, texts]) =>
-          texts.map((t) => `('${language}', ${sqlString(t)}, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+          texts.map((t) => `('${language}', ${sqlString(t)}, ${SQL_NOW})`),
         )
         .join(',\n      ')};
       CREATE TABLE last_salutations (

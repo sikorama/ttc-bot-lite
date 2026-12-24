@@ -226,6 +226,30 @@ test('a raider whose only personal line was their shoutout is greeted as a viewe
   assert.deepEqual(texts(b), ['One: https://twitch.tv/dave_streams', 'Hello Dave_Streams']);
 });
 
+test('during a temporary scenario, that raider gets a line of the scenario', async () => {
+  const b = await greetingBot(['One: #twitch']);
+  await b.core.callTool('create_scenario', { name: 'noel' });
+  const scenarios = (await b.core.callTool('list_scenarios', {})) as { name: string; themes: { id: number; name: string }[] }[];
+  const theme = scenarios.find((s) => s.name === 'noel')!.themes.find((t) => t.name === 'salutations')!;
+  await b.core.callTool('add_reply_line', { theme_id: theme.id, text: 'Merry #name' });
+  await b.core.callTool('activate_scenario', { name: 'noel', ends_at: '2026-01-06T07:00:00Z' });
+
+  await b.core.handle({ type: 'raid', raider: dave, viewerCount: 12 });
+  await b.message(dave, 'hi all');
+
+  assert.deepEqual(texts(b), ['One: https://twitch.tv/dave_streams', 'Merry Dave_Streams']);
+});
+
+test('a personal line without a link, left out of the shoutout, still greets the streamer', async () => {
+  const b = await greetingBot(['Shall we dance, #name?']);
+
+  await b.core.handle({ type: 'raid', raider: dave, viewerCount: 12 });
+  await b.message(dave, 'hi all');
+
+  assert.notEqual(newBotShoutout(texts(b)[0]!), -1, texts(b)[0]);
+  assert.deepEqual(texts(b).slice(1), ['Shall we dance, Dave_Streams?']);
+});
+
 test('the same holds after a !so, whatever the case of the login, and for that streamer only', async () => {
   const b = await greetingBot(['One: #twitch']);
   await b.core.callTool('add_salutation_line', { login: 'vic', text: 'One: #twitch' });
