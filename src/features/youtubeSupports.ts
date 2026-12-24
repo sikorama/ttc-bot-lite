@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import { ToolError, type Context, type Feature } from '../core/feature.ts';
 import { YOUTUBE_SUPPORT_TYPES, type YoutubeSupport, type YoutubeSupportType } from '../core/ports.ts';
+import { escapeMarkdown } from './discordText.ts';
 
 const MINUTE = 60_000;
 /** After the stream closes: first reading, once the stream summary is posted. */
@@ -57,11 +58,6 @@ function record(ctx: Context, streamId: number, videoId: string, supports: Youtu
   ctx.db.transaction(() => {
     for (const s of supports) insert.run({ ...s, streamId, videoId, receivedAt: new Date(s.receivedAt).toISOString() });
   })();
-}
-
-/** Keeps Discord from reading a name as formatting. */
-function escapeMarkdown(text: string): string {
-  return text.replace(/[\\*_~`|>[\]]/g, '\\$&');
 }
 
 const NO_CENTS = new Set(['¥', '₩', '₫']);

@@ -23,7 +23,8 @@ export function createTmiChat(options: TmiChatOptions) {
   });
 
   client.on('connected', (address, port) => log(`Chat: connected to ${address}:${port}`));
-  client.on('disconnected', (reason) => log(`Chat: disconnected (${reason}), reconnecting`));
+  let stopping = false;
+  client.on('disconnected', (reason) => log(`Chat: disconnected (${reason})${stopping ? '' : ', reconnecting'}`));
   client.on('join', (joined, username, self) => {
     if (self) log(`Chat: joined ${joined}`);
   });
@@ -32,6 +33,7 @@ export function createTmiChat(options: TmiChatOptions) {
     async say(text) {
       try {
         await client.say(channel, toChatLine(text));
+        log(`Chat: sent: ${text}`);
       } catch (error) {
         log(`Chat: message not sent (${String(error)}): ${text}`);
       }
@@ -54,6 +56,7 @@ export function createTmiChat(options: TmiChatOptions) {
       await client.connect().catch((error: unknown) => log(`Chat: connection failed (${String(error)}), retrying`));
     },
     async disconnect(): Promise<void> {
+      stopping = true;
       await client.disconnect().catch(() => undefined);
     },
   };

@@ -46,7 +46,7 @@ test('after the stream summary, the supports of every YouTube live of the stream
   await b.clock.advanceMinutes(1);
 
   assert.equal(b.discord.sent.length, 2);
-  assert.match(b.discord.sent[0]!.text, /^Stream summary/);
+  assert.match(b.discord.sent[0]!.text, /^\*\*Stream summary/);
   assert.equal(
     b.discord.sent[1]!.text,
     [
@@ -244,7 +244,7 @@ test('a stream summary Discord refuses does not cancel the YouTube reading', asy
   await b.stayOnline(30);
   await b.clock.advanceMinutes(15);
   b.discord.refuseNext('HTTP 500');
-  await assert.rejects(b.observe(false));
+  await b.observe(false);
 
   await b.clock.advanceMinutes(1);
 

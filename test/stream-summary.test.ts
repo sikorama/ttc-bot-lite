@@ -29,14 +29,14 @@ test('a stream without support, raid or presence gets a short summary with its d
   await closeStream(b);
 
   assert.deepEqual(summaries(b), [
-    'Stream summary, 2026-01-05 (2h 15m): no support, no raid, nobody present.',
+    '**Stream summary, 2026-01-05 (2h 15m)**: no support, no raid, nobody present.',
   ]);
 });
 
 const alice = { id: '1001', login: 'alice', displayName: 'Alice' };
 const bob = { id: '1002', login: 'bob', displayName: 'Bob' };
 
-test('the summary counts and lists the viewers present, in order of arrival', async () => {
+test('the summary counts the viewers present, without naming them',async () => {
   const b = await bot();
   await b.observe(true);
   await b.message(bob, 'hello');
@@ -48,7 +48,7 @@ test('the summary counts and lists the viewers present, in order of arrival', as
   await closeStream(b);
 
   assert.deepEqual(summaries(b), [
-    ['Stream summary, 2026-01-05 (45m)', 'Supports: none', 'Raids: none', 'Present (2): Bob, Alice'].join('\n'),
+    ['**Stream summary, 2026-01-05 (45m)**', '', '**Supports**: none', '**Raids**: none', '**Present**: 2 viewers'].join('\n'),
   ]);
 });
 
@@ -67,7 +67,13 @@ test('the summary lists the raids received during the stream only', async () => 
   await closeStream(b);
 
   assert.deepEqual(summaries(b), [
-    ['Stream summary, 2026-01-05 (1h 0m)', 'Supports: none', 'Raids: Dave_Streams (12 viewers)', 'Present (0)'].join('\n'),
+    [
+      '**Stream summary, 2026-01-05 (1h 0m)**',
+      '',
+      '**Supports**: none',
+      '**Raids (1)**: Dave\\_Streams (12 viewers)',
+      '**Present**: 0 viewers',
+    ].join('\n'),
   ]);
 });
 
@@ -83,6 +89,8 @@ test('the summary gives the supports from the start of the stream to its closing
   await b.core.handle({ type: 'gift', gifter: null, count: 5, tier: '1000', partOfBatch: false });
   await b.core.handle({ type: 'bits', viewer: alice, amount: 100 });
   await b.core.handle({ type: 'bits', viewer: alice, amount: 400 });
+  await b.core.handle({ type: 'bits', viewer: bob, amount: 1000 });
+  await b.core.handle({ type: 'resub', viewer: dave, tier: '1000', cumulativeMonths: 30 });
   await b.message({ id: '9', login: 'StreamElements' }, 'carol just tipped $5.50 PogChamp');
   await b.stayOnline(30); // last seen online
   await b.clock.advanceMinutes(1);
@@ -92,15 +100,17 @@ test('the summary gives the supports from the start of the stream to its closing
 
   assert.deepEqual(summaries(b), [
     [
-      'Stream summary, 2026-01-05 (30m)',
-      'Supports:',
-      '- Subs: Alice, Erin',
-      '- Resubs: Bob (14 months)',
-      '- Gifts: Bob ×4, anonymous ×5',
-      '- Bits: Alice 500',
-      '- Tips: carol $5.50',
-      'Raids: none',
-      'Present (0)',
+      '**Stream summary, 2026-01-05 (30m)**',
+      '',
+      '**Supports**',
+      '- **Subs (2)**: Alice, Erin',
+      '- **Resubs (2)**: Dave\\_Streams (30 months), Bob (14 months)',
+      '- **Gifted subs (9)**: anonymous ×5, Bob ×4',
+      '- **Bits (1,500)**: Bob 1000, Alice 500',
+      '- **Tips ($5.50)**: carol $5.50',
+      '',
+      '**Raids**: none',
+      '**Present**: 0 viewers',
     ].join('\n'),
   ]);
 });
@@ -119,6 +129,23 @@ test('a stream closed at startup recovery gets its summary, once', async () => {
   await b.restart();
 
   assert.deepEqual(summaries(b), [
-    ['Stream summary, 2026-01-05 (50m)', 'Supports: none', 'Raids: none', 'Present (1): Alice'].join('\n'),
+    ['**Stream summary, 2026-01-05 (50m)**', '', '**Supports**: none', '**Raids**: none', '**Present**: 1 viewer'].join('\n'),
   ]);
+});
+
+test('a summary Discord refuses is posted at a later try, once', async () => {
+  const b = await bot();
+  await b.observe(true);
+  await b.message(alice, 'hi');
+  await b.stayOnline(50);
+  b.discord.refuseNext('HTTP 500');
+
+  await closeStream(b);
+  assert.deepEqual(summaries(b), []);
+  assert.ok(b.logs.some((line) => line.includes('Stream summary not posted') && line.includes('HTTP 500')));
+
+  await b.clock.advanceMinutes(10);
+  await b.clock.advanceMinutes(60);
+  assert.equal(summaries(b).length, 1);
+  assert.match(summaries(b)[0]!, /^\*\*Stream summary, 2026-01-05 \(50m\)\*\*/);
 });

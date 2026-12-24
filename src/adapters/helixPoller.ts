@@ -31,6 +31,7 @@ export function startHelixPoller(options: HelixPollerOptions): { stop(): void } 
   let appToken: string | undefined;
   let timer: TimerHandle | undefined;
   let stopped = false;
+  let lastOnline: boolean | undefined;
 
   async function requestAppToken(): Promise<string> {
     const response = await fetch('https://id.twitch.tv/oauth2/token', {
@@ -64,8 +65,13 @@ export function startHelixPoller(options: HelixPollerOptions): { stop(): void } 
       }
       const body: unknown = await response.json().catch(() => null);
       const observation = observationFromStreams(response.status, body, at);
-      if (observation) await options.onObservation(observation);
-      else log(`Helix: no observation this minute (HTTP ${response.status})`);
+      if (!observation) {
+        log(`Helix: no observation this minute (HTTP ${response.status})`);
+        return;
+      }
+      if (observation.online !== lastOnline) log(`Helix: the channel is ${observation.online ? 'online' : 'offline'}`);
+      lastOnline = observation.online;
+      await options.onObservation(observation);
     } catch (error) {
       log(`Helix: no observation this minute (${(error as Error).message})`);
     }
