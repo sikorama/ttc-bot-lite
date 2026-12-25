@@ -1,11 +1,13 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
+import { startMcpServer } from '../../src/adapters/mcpServer.ts';
 import { importCities } from '../../src/features/geocoding.ts';
 import { startTestCore } from '../support/harness.ts';
 
@@ -45,6 +47,7 @@ test('without arguments, every view is written as a PNG in images/ next to the d
   for (const view of ALL_VIEWS) {
     const png = readFileSync(join(imagesDir, `${view}.png`));
     assert.deepEqual(png.subarray(0, 8), PNG_SIGNATURE, view);
+    assert.equal(png.readUInt32BE(16), 3200, `${view}: width`);
     assert.match(result.stdout, new RegExp(`${view}\\.png`));
   }
 });
@@ -114,4 +117,76 @@ test('a missing database fails with a clear message', async (t) => {
 
   assert.notEqual(result.status, 0);
   assert.equal(result.stderr.trim(), `No database at ${missing}.`);
+});
+
+/** The bot's MCP server on a free port, on two viewers placed during a stream, and the calls it got. */
+async function botServer(t: TestContext) {
+  const bot = await startTestCore();
+  importCities(bot.db, SAMPLE, bot.clock.now());
+  await bot.core.callTool('set_switch', { name: 'salutations', on: false });
+  await bot.observe(true);
+  await bot.message({ id: '1001', login: 'alice' }, '!from Paris, France');
+  await bot.message({ id: '1002', login: 'bob' }, '!from Dijon, France');
+  const calls: string[] = [];
+  const core = {
+    listTools: () => bot.core.listTools(),
+    callTool(name: string, args: Record<string, unknown>) {
+      calls.push(name);
+      return bot.core.callTool(name, args);
+    },
+  };
+  const server = await startMcpServer({ core, token: 'secret', port: 0, log() {} });
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const dir = mkdtempSync(join(tmpdir(), 'ttc-bot-images-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return { dir, calls, port: String((server.address() as { port: number }).port) };
+}
+
+/** The command, without blocking this process, which plays the bot. */
+async function runWithBot(args: string[], env: Record<string, string>) {
+  const child = spawn(process.execPath, [COMMAND, '--bot', ...args], {
+    env: { ...process.env, DATABASE_PATH: '/nonexistent/ttc-bot.sqlite', ...env },
+  });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.on('data', (data: Buffer) => (stdout += data.toString()));
+  child.stderr.on('data', (data: Buffer) => (stderr += data.toString()));
+  const [status] = (await once(child, 'close')) as [number];
+  return { status, stdout, stderr };
+}
+
+test('--bot asks the bot for the drawings in a single call, and makes the PNG here', async (t) => {
+  const { dir, calls, port } = await botServer(t);
+
+  const result = await runWithBot(['--out', dir, '--svg', '--from', '2025-12-01', 'europe', 'countries'], {
+    MCP_PORT: port,
+    MCP_TOKEN: 'secret',
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(calls, ['preview_localisation_images']);
+  assert.deepEqual(readdirSync(dir).sort(), ['countries.png', 'countries.svg', 'europe.png', 'europe.svg']);
+  assert.deepEqual(readFileSync(join(dir, 'europe.png')).subarray(0, 8), PNG_SIGNATURE);
+  assert.match(
+    readFileSync(join(dir, 'countries.svg'), 'utf8'),
+    /Seen in chat since Jan 5, 2026 · 2 viewers in 1 country/,
+  );
+  assert.match(result.stdout, /shortened.*2026-01-05/);
+});
+
+test('--bot fails with the reason of the bot, or a missing or refused token, and writes nothing', async (t) => {
+  const { dir, port } = await botServer(t);
+  const failure = async (args: string[], token: string) => {
+    const result = await runWithBot(['--out', dir, ...args], { MCP_PORT: port, MCP_TOKEN: token });
+    assert.notEqual(result.status, 0);
+    return result.stderr.trim();
+  };
+
+  assert.match(await failure(['--to', '2026-01-31'], 'secret'), /^to needs from[^\n]*$/);
+  assert.match(await failure([], ''), /^[^\n]*MCP_TOKEN[^\n]*$/);
+  assert.match(await failure([], 'wrong'), /^[^\n]*token[^\n]*$/i);
+  assert.deepEqual(readdirSync(dir), []);
 });

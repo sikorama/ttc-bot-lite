@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { ToolError, ToolResultWithImages } from '../../src/core/feature.ts';
+import { ToolError } from '../../src/core/feature.ts';
 import { importCities } from '../../src/features/geocoding.ts';
 import { startTestCore, type TestBot } from '../support/harness.ts';
 
@@ -40,9 +40,7 @@ async function stream(bot: TestBot, date: string, logins: string[]): Promise<voi
 }
 
 async function preview(bot: TestBot, args: Record<string, unknown>): Promise<Preview> {
-  const result = await bot.core.callTool('preview_localisation_images', args);
-  assert.ok(result instanceof ToolResultWithImages);
-  return result.json as Preview;
+  return (await bot.core.callTool('preview_localisation_images', args)) as Preview;
 }
 
 /** Viewers counted on the breakdown by country, the quickest view to draw. */
@@ -152,16 +150,14 @@ test('the ignored bots stay out of a period, and a region without anyone in it i
   );
 });
 
-test('a period that makes no sense is refused with its reason, and nothing is posted', async () => {
+test('a period that makes no sense is refused with its reason', async () => {
   const bot = await botWithViewers({ alice: FRANCE });
   const refused = async (period: Record<string, unknown>, reason: RegExp) => {
-    for (const tool of ['preview_localisation_images', 'publish_localisation_images']) {
-      await assert.rejects(
-        bot.core.callTool(tool, { views: ['countries'], ...period }),
-        (e) => e instanceof ToolError && reason.test(e.message),
-        `${tool} ${JSON.stringify(period)}`,
-      );
-    }
+    await assert.rejects(
+      preview(bot, { views: ['countries'], ...period }),
+      (e) => e instanceof ToolError && reason.test(e.message),
+      JSON.stringify(period),
+    );
   };
   await goTo(bot, '2026-11-02T12:00:00Z');
   await refused({ from: '2026-11-01' }, /no stream is recorded/i);
@@ -176,26 +172,5 @@ test('a period that makes no sense is refused with its reason, and nothing is po
   await refused({ from: '2026-12-25', to: '2026-12-24' }, /to must not be before from/);
   await refused({ from: '2026-12-26' }, /future/);
   await refused({ from: '2026-11-01', to: '2026-12-22' }, /first recorded stream.*2026-12-23/);
-  assert.deepEqual(bot.discord.posts, []);
-
   assert.equal(await counted(bot, { from: '2026-12-01', to: '2026-12-31' }), 1); // an end to come is fine
-});
-
-test('publishing with a period posts the images of the preview, and returns the period', async () => {
-  const bot = await botWithViewers({ alice: FRANCE, bob: FRANCE });
-  await stream(bot, '2026-12-01T20:00:00Z', ['alice']);
-  const args = { views: ['europe', 'countries'], from: '2026-12-01' };
-
-  const shown = await bot.core.callTool('preview_localisation_images', args);
-  const result = await bot.core.callTool('publish_localisation_images', args);
-
-  assert.ok(shown instanceof ToolResultWithImages);
-  assert.deepEqual(
-    bot.discord.posts[0]!.files.map((f) => f.data),
-    shown.images.map((i) => i.data),
-  );
-  assert.deepEqual(result, {
-    posted: ['europe.png', 'countries.png'],
-    period: { from: '2026-12-01', to: null, shortened: false },
-  });
 });

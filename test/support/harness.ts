@@ -4,7 +4,6 @@ import {
   PartlySentError,
   type ChatSender,
   type Clock,
-  type DiscordFile,
   type DiscordSender,
   type TimerHandle,
   type TwitchProfile,
@@ -89,21 +88,14 @@ export class FakeChat implements ChatSender {
   }
 }
 
-export interface PostedFiles {
-  at: number;
-  caption: string | undefined;
-  files: DiscordFile[];
-}
-
 export class FakeDiscord implements DiscordSender {
   readonly sent: Sent[] = [];
-  readonly posts: PostedFiles[] = [];
   readonly #clock: Clock;
   #refusal: Error | undefined;
   constructor(clock: Clock) {
     this.#clock = clock;
   }
-  /** The next send or post fails with this message, as a webhook refusal would; rest: what is left of a text partly posted. */
+  /** The next send fails with this message, as a webhook refusal would; rest: what is left of a text partly posted. */
   refuseNext(message: string, rest?: string): void {
     this.#refusal = rest === undefined ? new Error(message) : new PartlySentError(message, rest);
   }
@@ -115,10 +107,6 @@ export class FakeDiscord implements DiscordSender {
   async send(text: string): Promise<void> {
     this.#refuse();
     this.sent.push({ at: this.#clock.now(), text });
-  }
-  async sendFiles(files: DiscordFile[], caption?: string): Promise<void> {
-    this.#refuse();
-    this.posts.push({ at: this.#clock.now(), caption, files });
   }
 }
 

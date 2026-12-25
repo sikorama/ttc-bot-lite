@@ -32,29 +32,8 @@ export interface Migration {
   sql: string;
 }
 
-/** An image a tool returns: the MCP adapter sends it as image content, not in the JSON. */
-export interface ToolImage {
-  name: string;
-  mimeType: 'image/png';
-  data: Buffer;
-}
-
 /**
- * A tool result that carries images: the MCP adapter sends `json` as JSON,
- * then the images as image content. Any other result is sent as JSON only.
- */
-export class ToolResultWithImages {
-  readonly json: unknown;
-  readonly images: ToolImage[];
-  constructor(json: unknown, images: ToolImage[]) {
-    this.json = json;
-    this.images = images;
-  }
-}
-
-/**
- * An MCP tool, called by name with JSON arguments. Its result is sent as JSON,
- * or, when it is a ToolResultWithImages, as JSON then images.
+ * An MCP tool, called by name with JSON arguments. Its result is sent as JSON.
  */
 export interface Tool {
   description: string;

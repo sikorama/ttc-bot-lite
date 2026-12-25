@@ -1,10 +1,8 @@
 import type Database from 'better-sqlite3';
-import { DISCORD_MAX } from '../../adapters/discordWebhook.ts';
-import { ToolError, ToolResultWithImages, type Context, type Feature, type ToolImage } from '../../core/feature.ts';
+import { ToolError, type Feature } from '../../core/feature.ts';
 import { notIgnoredBotSql } from '../ignoredBots.ts';
 import { loadNaturalEarthBasemap, type Basemap } from './basemap.ts';
 import { periodBounds, periodLabel, readPeriod, type Period } from './period.ts';
-import { svgToPng } from './png.ts';
 import { VIEW_NAMES, isViewName, renderView, type CountedLocalisation, type ViewName } from './views.ts';
 
 /**
@@ -38,15 +36,6 @@ function viewsArg(views: unknown): ViewName[] {
   return VIEW_NAMES.filter((v) => views.includes(v));
 }
 
-function captionArg(caption: unknown): string | undefined {
-  if (caption === undefined) return undefined;
-  if (typeof caption !== 'string') throw new ToolError('caption must be a string.');
-  if (caption.length > DISCORD_MAX) {
-    throw new ToolError(`caption is ${caption.length} characters long; Discord accepts ${DISCORD_MAX} at most.`);
-  }
-  return caption;
-}
-
 function svgArg(svg: unknown): boolean {
   if (svg === undefined) return false;
   if (typeof svg !== 'boolean') throw new ToolError('svg must be a boolean.');
@@ -58,31 +47,13 @@ let loadedBasemap: Basemap | undefined;
 
 /**
  * Each view named, in the order of `names`, drawn from the localisations of `db`,
- * all of them or those of a period: its summary, its SVG and its PNG image.
+ * all of them or those of a period: its summary and its SVG. Never a PNG: the
+ * conversion is far heavier than the drawing, and would stop the bot meanwhile.
  */
-export function renderLocalisationImages(db: Database.Database, basemap: Basemap, names: ViewName[], period?: Period) {
+export function drawLocalisationViews(db: Database.Database, basemap: Basemap, names: ViewName[], period?: Period) {
   const localisations = countedLocalisations(db, period);
   const label = period && periodLabel(period);
-  return names.map((view) => {
-    const { summary, svg } = renderView(view, localisations, basemap, label);
-    return { view, summary, svg, png: svgToPng(svg) };
-  });
-}
-
-/** Each view asked for, with its summary and SVG, and its PNG image; and the period, if any. */
-function renderRequestedViews(args: Record<string, unknown>, ctx: Context) {
-  const basemap = loadedBasemap;
-  if (basemap === undefined) throw new Error('The basemap is loaded when the localisationImages feature starts.');
-  const names = viewsArg(args.views);
-  const period = readPeriod(ctx.db, ctx.clock.now(), args);
-  const rendered = renderLocalisationImages(ctx.db, basemap, names, period);
-  const views = rendered.map(({ view, summary, svg }) => ({ view, summary, svg }));
-  const images: ToolImage[] = rendered.map(({ view, png }) => ({
-    name: `${view}.png`,
-    mimeType: 'image/png',
-    data: png,
-  }));
-  return { views, images, period };
+  return names.map((view) => ({ view, ...renderView(view, localisations, basemap, label) }));
 }
 
 const DAY_PATTERN = '^\\d{4}-\\d{2}-\\d{2}$';
@@ -118,52 +89,27 @@ export const localisationImages: Feature = {
     preview_localisation_images: {
       description:
         'Draws the viewer maps from the localisations (ignored bots left out) and returns, for each view, ' +
-        'the summary of what it shows (and its SVG when svg is true), plus the PNG images. Posts nothing. ' +
+        'the summary of what it shows, and its SVG when svg is true. Makes no PNG and posts nothing: on the ' +
+        "owner's machine, npm run render-images -- --bot asks for the SVG and converts them. " +
         'With from, period is the one drawn; shortened is true when its start was moved to the first recorded stream.',
       inputSchema: {
         type: 'object',
         properties: {
           views: viewsSchema,
           ...periodSchema,
-          svg: { type: 'boolean', description: 'Also return the SVG of each view. False when absent.' },
+          svg: { type: 'boolean', description: 'Also return the SVG of each view, over 100 kB for a map. False when absent.' },
         },
       },
       run(args, ctx) {
         const withSvg = svgArg(args.svg);
-        const { views, images, period } = renderRequestedViews(args, ctx);
-        return new ToolResultWithImages(
-          {
-            views: views.map(({ view, summary, svg }) => (withSvg ? { view, summary, svg } : { view, summary })),
-            ...(period && { period }),
-          },
-          images,
-        );
-      },
-    },
-    publish_localisation_images: {
-      description:
-        'Draws the viewer maps as the preview does and posts their PNG images to Discord in one message, ' +
-        'in publication order, under an optional caption that mentions nobody. Nothing is recorded.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          views: viewsSchema,
-          ...periodSchema,
-          caption: { type: 'string', maxLength: DISCORD_MAX, description: 'Text posted with the images.' },
-        },
-      },
-      async run(args, ctx) {
-        const caption = captionArg(args.caption);
-        const { images, period } = renderRequestedViews(args, ctx);
-        try {
-          await ctx.discord.sendFiles(
-            images.map(({ name, data }) => ({ name, data })),
-            caption,
-          );
-        } catch (error) {
-          throw new ToolError(`Nothing was posted: ${(error as Error).message}`);
-        }
-        return { posted: images.map((i) => i.name), ...(period && { period }) };
+        const names = viewsArg(args.views);
+        const period = readPeriod(ctx.db, ctx.clock.now(), args);
+        if (loadedBasemap === undefined) throw new Error('The basemap is loaded when the localisationImages feature starts.');
+        const views = drawLocalisationViews(ctx.db, loadedBasemap, names, period);
+        return {
+          views: views.map(({ view, summary, svg }) => (withSvg ? { view, summary, svg } : { view, summary })),
+          ...(period && { period }),
+        };
       },
     },
   },

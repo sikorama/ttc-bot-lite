@@ -14,6 +14,6 @@ Le pilotage du bot (requêtes de statistiques, interrupteurs, lignes de salutati
 ## Consequences
 
 - Le bot doit tourner pour interroger les statistiques par le MCP ; l'outil SQL en lecture seule passe par lui.
-- Des commandes ponctuelles peuvent lire la base en lecture seule pour produire des fichiers (les cartes des viewers avec `render-images`, la sauvegarde) : elles n'écrivent rien en base et ne publient rien.
+- Des commandes ponctuelles peuvent lire la base en lecture seule, ou un outil MCP de lecture, pour produire des fichiers (les cartes des viewers avec `render-images`, la sauvegarde) : elles n'écrivent rien en base et ne publient rien.
 - Toute action d'écriture est un outil MCP du bot : pas de seconde porte d'administration (CLI, web).
 - Les données de référence (les villes simplemaps du géocodage) s'importent à part, par une commande lancée à l'installation, bot arrêté ; seules les données propres au bot passent par le MCP.

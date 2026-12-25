@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ToolError, ToolResultWithImages } from '../../src/core/feature.ts';
+import { ToolError } from '../../src/core/feature.ts';
 import { importCities } from '../../src/features/geocoding.ts';
 import { startTestCore, type TestBot } from '../support/harness.ts';
 
@@ -25,7 +25,6 @@ interface WorldSummary {
 
 interface Preview {
   views: { view: string; summary: WorldSummary; svg?: string }[];
-  images: { name: string; mimeType: string; data: Buffer }[];
 }
 
 async function botWithCities() {
@@ -41,9 +40,7 @@ async function from(bot: TestBot, login: string, place: string): Promise<void> {
 }
 
 async function preview(bot: TestBot, args: Record<string, unknown> = {}): Promise<Preview> {
-  const result = await bot.core.callTool('preview_localisation_images', args);
-  assert.ok(result instanceof ToolResultWithImages);
-  return { ...(result.json as Omit<Preview, 'images'>), images: result.images };
+  return (await bot.core.callTool('preview_localisation_images', args)) as Preview;
 }
 
 test('the world map groups the localisations by 2° cells, at the barycentre of their viewers, most viewers first then north first', async () => {
@@ -99,37 +96,6 @@ test('views lists the views to produce, all of them when absent; an unknown view
   await assert.rejects(preview(bot, { views: 'world' }), ToolError);
 });
 
-const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-
-/** Width in pixels read from the PNG header (IHDR). */
-function pngWidth(png: Buffer): number {
-  return png.readUInt32BE(16);
-}
-
-test('the preview returns each view as a PNG 3200 px wide, and posts nothing', async () => {
-  const bot = await botWithCities();
-  await from(bot, 'alice', 'Besançon, France');
-  await from(bot, 'bob', 'São Paulo, Brazil');
-
-  const { images } = await preview(bot);
-
-  assert.deepEqual(
-    images.map((i) => [i.name, i.mimeType]),
-    [
-      ['world.png', 'image/png'],
-      ['europe.png', 'image/png'],
-      ['north_america.png', 'image/png'],
-      ['south_america.png', 'image/png'],
-      ['countries.png', 'image/png'],
-    ],
-  );
-  for (const { data } of images) {
-    assert.deepEqual(data.subarray(0, 8), PNG_SIGNATURE);
-    assert.equal(pngWidth(data), 3200);
-  }
-  assert.deepEqual(bot.discord.sent, []);
-});
-
 test('the preview returns the SVG of each view only when svg is true', async () => {
   const bot = await botWithCities();
   await from(bot, 'alice', 'Besançon, France');
@@ -145,18 +111,18 @@ test('the preview returns the SVG of each view only when svg is true', async () 
     withSvg.views.map((v) => v.svg?.startsWith('<svg')),
     [true, true],
   );
-  assert.equal(without.images.length, 2);
+  assert.deepEqual(Object.keys(without), ['views']); // no image: the conversion to PNG is left to the owner's machine
+  assert.deepEqual(bot.discord.sent, []);
   await assert.rejects(preview(bot, { svg: 'yes' }), ToolError);
 });
 
 test('a map without any viewer is still produced', async () => {
   const bot = await botWithCities();
 
-  const { views, images } = await preview(bot, { views: ['world'] });
+  const { views } = await preview(bot, { views: ['world'] });
 
   assert.deepEqual(views[0]!.summary.cells, []);
   assert.equal(views[0]!.summary.viewers, 0);
-  assert.equal(pngWidth(images[0]!.data), 3200);
 });
 
 test('a regional map groups by 0.5° cells and leaves out the localisations outside its bounds', async () => {
@@ -262,11 +228,10 @@ test('a region without any viewer is still produced', async () => {
   const bot = await botWithCities();
   await from(bot, 'alice', 'Montréal, Canada');
 
-  const { views, images } = await preview(bot, { views: ['europe'] });
+  const { views } = await preview(bot, { views: ['europe'] });
 
   assert.deepEqual(views[0]!.summary.cells, []);
   assert.deepEqual(views[0]!.summary.cityNames, []);
-  assert.equal(pngWidth(images[0]!.data), 3200);
 });
 
 interface CountryBar {

@@ -22,7 +22,7 @@ COMPOSE := docker compose
 RUN     := $(COMPOSE) run --rm --no-deps bot
 
 .DEFAULT_GOAL := help
-.PHONY: help build image up down restart status logs shell import-cities backup images update tunnel test check-env
+.PHONY: help build image up down restart status logs shell import-cities backup update tunnel test check-env
 
 help: ## Liste les commandes
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
@@ -59,9 +59,6 @@ import-cities: check-env $(DATA_DIR) $(BACKUP_DIR) ## Importe les villes (CITIES
 
 backup: ## Sauvegarde la base à chaud dans BACKUP_DIR (monté sur /backups)
 	docker exec $(BOT) node -e "new (require('better-sqlite3'))(process.env.DATABASE_PATH, { readonly: true }).backup('/backups/ttc-bot-' + new Date().toISOString().replace(/[:.]/g, '-') + '.sqlite').then(() => console.log('Sauvegarde faite'))"
-
-images: ## Génère les cartes des viewers dans DATA_DIR/images (VIEWS="world europe", SVG=1), bot en marche
-	docker exec $(BOT) node src/renderImages.ts $(if $(filter 1,$(SVG)),--svg) $(VIEWS)
 
 update: ## Récupère le code, reconstruit l'image et relance le bot
 	git pull --ff-only

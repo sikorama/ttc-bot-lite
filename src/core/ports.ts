@@ -14,12 +14,6 @@ export interface ChatSender {
   say(text: string): Promise<void>;
 }
 
-/** A file attached to a Discord message. */
-export interface DiscordFile {
-  name: string;
-  data: Buffer;
-}
-
 /** A text too long for one Discord message was cut, and only its first parts were posted. */
 export class PartlySentError extends Error {
   /** The text left to post. */
@@ -34,8 +28,6 @@ export class PartlySentError extends Error {
 export interface DiscordSender {
   /** Rejects with a PartlySentError when the first parts of a long text are already posted. */
   send(text: string): Promise<void>;
-  /** Posts the files in one message, under an optional caption of 2000 characters at most. */
-  sendFiles(files: DiscordFile[], caption?: string): Promise<void>;
 }
 
 /** The types of YouTube support, as stored in youtube_supports.type. */

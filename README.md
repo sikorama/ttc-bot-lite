@@ -18,7 +18,7 @@ npm start
 | `CHANNEL_NAME` | oui | Login du compte du bot dans le chat. |
 | `CHANNEL_PASSWORD` | oui | Jeton IRC du compte du bot, avec ou sans le préfixe `oauth:`. |
 | `CLIENT_ID`, `CLIENT_SECRET` | oui | Application Twitch, pour l'API Helix (détection du live, profil des raideurs). |
-| `DISCORD_WEBHOOK_URL` | oui | Webhook Discord des comptes rendus, des soutiens YouTube, des productions et des cartes des viewers. |
+| `DISCORD_WEBHOOK_URL` | oui | Webhook Discord des comptes rendus, des soutiens YouTube et des productions. |
 | `MCP_TOKEN` | oui | Jeton bearer du serveur MCP, 32 caractères au moins (`openssl rand -hex 32`). |
 | `TWITCH_CHANNEL` | non | Chaîne servie ; `thetangerineclub` par défaut. |
 | `YOUTUBE_CHANNEL` | non | Identifiant de la chaîne YouTube dont les soutiens sont relevés après chaque stream ; celle de The Tangerine Club par défaut. |
@@ -70,15 +70,19 @@ La commande écrit dans la base de `DATABASE_PATH` (même défaut que le bot), c
 
 Données des villes : [simplemaps.com](https://simplemaps.com/data/world-cities), *World Cities Database – Basic*, sous licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-## Générer les cartes des viewers sans le MCP
+## Générer les cartes des viewers
+
+Sur la machine du propriétaire, jamais sur le serveur : la conversion en PNG y bloquerait le bot et saturerait la machine.
 
 ```sh
-npm run render-images -- [--out <dossier>] [--svg] [--from <date> [--to <date>]] [vue ...]
+npm run render-images -- [--bot] [--out <dossier>] [--svg] [--from <date> [--to <date>]] [vue ...]
 ```
 
-La commande dessine les cartes des viewers et la répartition par pays à partir de la base, ouverte en lecture seule (le bot peut tourner), et écrit `<vue>.png` (et `<vue>.svg` avec `--svg`) dans le dossier choisi, par défaut `images/` à côté de la base, en remplaçant les fichiers précédents. Vues, écrites dans cet ordre quel que soit celui des arguments : `world`, `europe`, `north_america`, `south_america`, `countries` ; toutes sans argument. Avec `--from` (et `--to`, compris dans la période), au format `AAAA-MM-JJ` en UTC, seuls comptent les viewers qui ont une présence à un stream commencé dans la période ; un début antérieur au premier stream enregistré y est ramené. Elle ne poste rien : la publication sur Discord passe par l'outil MCP `publish_localisation_images`.
+Avec `--bot`, la commande demande les dessins au bot en marche, en un seul appel par le tunnel SSH (`MCP_TOKEN` et `MCP_PORT`, comme la console). Sans `--bot`, elle dessine à partir d'une copie de la base, celle de `DATABASE_PATH`, ouverte en lecture seule. Dans les deux cas, elle fait elle-même les PNG et écrit `<vue>.png` (et `<vue>.svg` avec `--svg`) dans le dossier choisi, par défaut `images/` à côté de la base, en remplaçant les fichiers précédents.
 
-Sur le serveur : `make images` (bot en marche) écrit dans `DATA_DIR/images` ; `make images VIEWS="world europe" SVG=1` pour choisir les vues et ajouter les SVG.
+Vues, écrites dans cet ordre quel que soit celui des arguments : `world`, `europe`, `north_america`, `south_america`, `countries` ; toutes sans argument. Avec `--from` (et `--to`, compris dans la période), au format `AAAA-MM-JJ` en UTC, seuls comptent les viewers qui ont une présence à un stream commencé dans la période ; un début antérieur au premier stream enregistré y est ramené.
+
+Rien n'est publié : les PNG se déposent à la main sur Discord, qui n'affiche pas les SVG.
 
 ## Docker
 

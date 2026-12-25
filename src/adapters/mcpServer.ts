@@ -4,7 +4,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { Core } from '../core/core.ts';
-import { ToolError, ToolResultWithImages } from '../core/feature.ts';
+import { ToolError } from '../core/feature.ts';
 
 /** Only loopback: the MCP is reached through an SSH tunnel (ADR 0001). */
 export const MCP_HOST = '127.0.0.1';
@@ -19,23 +19,9 @@ export function bearerMatches(header: string | undefined, token: string): boolea
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-type ToolContent =
-  | { type: 'text'; text: string }
-  | { type: 'image'; mimeType: string; data: string };
-
-/**
- * MCP content of a tool result: the result as a JSON text block; for a
- * ToolResultWithImages, its JSON part then its images as base64 image blocks.
- */
-export function toolContent(result: unknown): ToolContent[] {
-  if (!(result instanceof ToolResultWithImages)) {
-    return [{ type: 'text', text: JSON.stringify(result ?? null, null, 2) }];
-  }
-  const { json, images } = result;
-  return [
-    { type: 'text', text: JSON.stringify(json ?? null, null, 2) },
-    ...images.map((image): ToolContent => ({ type: 'image', mimeType: image.mimeType, data: image.data.toString('base64') })),
-  ];
+/** MCP content of a tool result: the result as a JSON text block. */
+export function toolContent(result: unknown): { type: 'text'; text: string }[] {
+  return [{ type: 'text', text: JSON.stringify(result ?? null, null, 2) }];
 }
 
 export interface McpServerOptions {
