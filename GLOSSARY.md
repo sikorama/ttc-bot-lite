@@ -24,7 +24,7 @@ _Avoid_ : live, session, émission
 
 **Présence** :
 Le fait qu'un viewer a écrit au moins un message pendant un stream ; hors stream, il n'y a pas de présence.
-_Avoid_ : join, participation
+_Avoid_ : join, participation, viewer actif
 
 **Raid** :
 Arrivée sur la chaîne des viewers d'un autre streamer, le raideur, envoyés par lui à la fin de sa propre diffusion.
@@ -117,9 +117,9 @@ Classement des viewers d'un mois calendaire, par catégorie de soutien et par no
 _Avoid_ : leaderboard, top, score
 
 **Carte des viewers** :
-Image du monde ou d'une région où les localisations des viewers sont regroupées par zone, la taille de chaque cercle donnant le nombre de viewers.
+Image du monde ou d'une région où les localisations des viewers sont regroupées par zone, la taille de chaque cercle donnant le nombre de viewers ; elle montre tous les viewers localisés, ou ceux qui ont une présence dans une période donnée.
 _Avoid_ : heatmap, map des stats
 
 **Répartition par pays** :
-Classement des pays par nombre de viewers dont la localisation est dans ce pays.
+Classement des pays par nombre de viewers dont la localisation est dans ce pays, parmi tous les viewers localisés ou ceux qui ont une présence dans une période donnée.
 _Avoid_ : stats pays, top pays
