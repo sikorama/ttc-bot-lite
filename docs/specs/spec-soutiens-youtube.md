@@ -25,7 +25,7 @@ Après le compte rendu d'un stream, le bot relit la rediffusion des chats YouTub
 ## Implementation Decisions
 
 - **Port YouTube** : donne les lives de la chaîne diffusés pendant une période, avec leurs soutiens, ou l'indication que la rediffusion d'un live n'est pas lisible. L'adaptateur lit les pages publiques, sans clé d'API, par une voie non documentée.
-- **Déclenchement** : première lecture 1 minute après la fermeture du stream, puis toutes les 10 minutes, jusqu'à 3 heures après. Aucun live trouvé compte comme « pas encore lisible ». Une lecture en attente reprend après un redémarrage du bot ; passé les 3 heures, elle a droit à un dernier essai.
+- **Déclenchement** : première lecture 1 minute après la fermeture du stream, puis toutes les heures, jusqu'à 48 heures après : YouTube peut mettre de nombreuses heures à proposer la rediffusion. Aucun live trouvé compte comme « pas encore lisible ». Une lecture en attente reprend après un redémarrage du bot ; passé les 48 heures, elle a droit à un dernier essai.
 - **Panne** : elle n'a aucun effet sur le reste du bot. Les soutiens des lives lisibles sont enregistrés même si un autre live ne l'est pas ; le message attend, lui, que tous le soient.
 - **Un live pour plusieurs streams** (Twitch coupé plus de 15 minutes, YouTube non) : un soutien reçu avant le début du stream suivant compte pour le stream d'avant.
 - **Schéma** : une table des soutiens YouTube, sans doublon grâce à l'identifiant du message, et une table des streams relus. Nom et identifiant de la chaîne YouTube, sans lien avec un viewer.

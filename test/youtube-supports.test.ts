@@ -93,21 +93,24 @@ test('each type of YouTube support has its line, with its total', async () => {
   );
 });
 
-test('while a live cannot be read, the bot tries again every 10 minutes, then posts one complete message', async () => {
+test('while a live cannot be read, the bot tries again every hour, then posts one complete message', async () => {
   const b = await startTestCore();
   const readable = live('v1', [superChat('ann', '$', 5)]);
 
   await afterStream(b);
   await b.clock.advanceMinutes(1); // no live found yet
   b.youtube.lives = [readable, live('v2', null)];
-  await b.clock.advanceMinutes(10);
+  await b.clock.advanceMinutes(59);
+  assert.equal(b.youtube.asked.length, 1);
+  await b.clock.advanceMinutes(1);
+  assert.equal(b.youtube.asked.length, 2);
   b.youtube.failure = 'HTTP 503';
-  await b.clock.advanceMinutes(10);
+  await b.clock.advanceMinutes(60);
   assert.deepEqual(youtubeMessages(b), []);
 
   b.youtube.failure = undefined;
   b.youtube.lives = [readable, live('v2', [superChat('ben', '$', 7)])];
-  await b.clock.advanceMinutes(10);
+  await b.clock.advanceMinutes(60);
   await b.clock.advanceMinutes(300);
 
   assert.equal(youtubeMessages(b).length, 1);
@@ -115,16 +118,29 @@ test('while a live cannot be read, the bot tries again every 10 minutes, then po
   assert.equal(b.youtube.asked.length, 4);
 });
 
-test('after 3 hours without a complete reading, the bot gives up, posts nothing and says so in its log', async () => {
+test('a chat replay available two days after the stream is still posted', async () => {
+  const b = await startTestCore();
+  b.youtube.lives = [live('v1', null)];
+
+  await afterStream(b);
+  await b.clock.advanceMinutes(47 * 60);
+  assert.deepEqual(youtubeMessages(b), []);
+  b.youtube.lives = [live('v1', [superChat('ann', '$', 5)])];
+  await b.clock.advanceMinutes(60);
+
+  assert.equal(youtubeMessages(b).length, 1);
+});
+
+test('after 48 hours without a complete reading, the bot gives up, posts nothing and says so in its log', async () => {
   const b = await startTestCore();
   b.youtube.lives = [live('v1', [superChat('ann', '$', 5)]), live('v2', null)];
 
   await afterStream(b);
-  await b.clock.advanceMinutes(180);
+  await b.clock.advanceMinutes(48 * 60);
   const asked = b.youtube.asked.length;
   await b.clock.advanceMinutes(600);
 
-  assert.equal(asked, 18);
+  assert.equal(asked, 48);
   assert.equal(b.youtube.asked.length, asked);
   assert.deepEqual(youtubeMessages(b), []);
   assert.match(b.logs.at(-1)!, /gave up.*v2/i);
@@ -149,7 +165,7 @@ test('a message Discord refuses is sent at the next try', async () => {
   b.discord.refuseNext('HTTP 500');
   await b.clock.advanceMinutes(1);
   assert.deepEqual(youtubeMessages(b), []);
-  await b.clock.advanceMinutes(10);
+  await b.clock.advanceMinutes(60);
 
   assert.equal(youtubeMessages(b).length, 1);
 });
@@ -294,7 +310,7 @@ test('a reading left waiting by a long stop of the bot is tried once, and its fa
   const b = await startTestCore();
   await afterStream(b);
   b.clock.dropTimers();
-  await b.clock.advanceMinutes(24 * 60);
+  await b.clock.advanceMinutes(72 * 60);
   await b.restart();
   await b.clock.advanceMinutes(300);
 

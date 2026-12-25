@@ -6,9 +6,9 @@ import { escapeMarkdown } from './discordText.ts';
 const MINUTE = 60_000;
 /** After the stream closes: first reading, once the stream summary had its first try. */
 const FIRST_READING_MS = MINUTE;
-/** YouTube takes a while to make a chat replay available. */
-const RETRY_MS = 10 * MINUTE;
-const GIVE_UP_MS = 180 * MINUTE;
+/** YouTube takes from minutes to many hours to make a chat replay available. */
+const RETRY_MS = 60 * MINUTE;
+const GIVE_UP_MS = 48 * 60 * MINUTE;
 
 interface ClosedStream {
   id: number;
