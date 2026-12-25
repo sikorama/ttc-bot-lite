@@ -21,7 +21,7 @@ export interface RenderedView<Summary = unknown> {
 /** `periodLabel`: what the subtitle says of the period the localisations are limited to, if any. */
 type ViewRenderer = (localisations: CountedLocalisation[], basemap: Basemap, periodLabel?: string) => RenderedView;
 
-/** The regional viewer maps, in publication order. Adding a region is adding an entry here. */
+/** The regional viewer maps, in output order. Adding a region is adding an entry here. */
 const REGIONS = {
   europe: { title: 'Where the viewers are in Europe', bounds: { west: -25, east: 45, south: 34, north: 71 } },
   north_america: {
@@ -42,7 +42,7 @@ const REGION_VIEWS = Object.fromEntries(
 ) as Record<keyof typeof REGIONS, ViewRenderer>;
 
 /**
- * Every view, in publication order. Adding a view is adding an entry here:
+ * Every view, in output order. Adding a view is adding an entry here:
  * the tools take their names and their order from this table.
  */
 const VIEWS = {

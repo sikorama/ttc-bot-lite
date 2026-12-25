@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -167,7 +168,7 @@ test('--bot asks the bot for the drawings in a single call, and makes the PNG he
   });
 
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(calls, ['preview_localisation_images']);
+  assert.deepEqual(calls, ['get_localisation_views']);
   assert.deepEqual(readdirSync(dir).sort(), ['countries.png', 'countries.svg', 'europe.png', 'europe.svg']);
   assert.deepEqual(readFileSync(join(dir, 'europe.png')).subarray(0, 8), PNG_SIGNATURE);
   assert.match(
@@ -188,5 +189,24 @@ test('--bot fails with the reason of the bot, or a missing or refused token, and
   assert.match(await failure(['--to', '2026-01-31'], 'secret'), /^to needs from[^\n]*$/);
   assert.match(await failure([], ''), /^[^\n]*MCP_TOKEN[^\n]*$/);
   assert.match(await failure([], 'wrong'), /^[^\n]*token[^\n]*$/i);
+  const unused = createServer().listen(0, '127.0.0.1');
+  await once(unused, 'listening');
+  const { port: closedPort } = unused.address() as { port: number };
+  unused.close();
+  await once(unused, 'close');
+  const closed = await runWithBot(['--out', dir], { MCP_PORT: String(closedPort), MCP_TOKEN: 'secret' });
+  assert.notEqual(closed.status, 0);
+  assert.match(closed.stderr, /^[^\n]*tunnel[^\n]*\n$/);
   assert.deepEqual(readdirSync(dir), []);
+});
+
+test('--bot does not bother the bot when the images cannot be written', async (t) => {
+  const { dir, calls, port } = await botServer(t);
+  writeFileSync(join(dir, 'file'), '');
+
+  const result = await runWithBot(['--out', join(dir, 'file', 'images')], { MCP_PORT: port, MCP_TOKEN: 'secret' });
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /^[^\n]*file[^\n]*\n$/);
+  assert.deepEqual(calls, []);
 });

@@ -9,3 +9,5 @@ console
 docs
 test
 *.md
+# Dessin des PNG : sur la machine du propriétaire seulement.
+src/renderImages.ts

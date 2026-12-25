@@ -40,7 +40,7 @@ async function stream(bot: TestBot, date: string, logins: string[]): Promise<voi
 }
 
 async function preview(bot: TestBot, args: Record<string, unknown>): Promise<Preview> {
-  return (await bot.core.callTool('preview_localisation_images', args)) as Preview;
+  return (await bot.core.callTool('get_localisation_views', args)) as Preview;
 }
 
 /** Viewers counted on the breakdown by country, the quickest view to draw. */

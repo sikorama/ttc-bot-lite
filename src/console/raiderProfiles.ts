@@ -1,6 +1,6 @@
 import type { TwitchProfile } from '../core/ports.ts';
 import type { RaiderCard } from '../features/raiders.ts';
-import type { BotClient } from './botClient.ts';
+import type { BotClient } from '../adapters/botClient.ts';
 
 /** gone: the channel no longer exists; failed: it could not be read. */
 export type RaiderProfile =

@@ -31,11 +31,11 @@ Le propriétaire peut donner une période quand il demande les images : elles ne
 17. En tant que propriétaire, je veux qu'une date mal écrite ou impossible, une fin avant le début ou une fin sans début soient refusées avec un message clair, sans rien écrire.
 18. En tant que propriétaire, je veux qu'une période valide sans aucun viewer dans une vue produise quand même l'image, afin que la demande n'échoue pas pour une région vide.
 19. En tant que viewer du Discord, je veux que les cercles d'une carte peu remplie restent modestes, afin qu'un groupe de deux personnes ne ressemble pas à une foule.
-20. En tant que propriétaire, je veux donner la période à la commande `render-images`, afin d'obtenir les mêmes images dans un dossier sans passer par le MCP.
+20. En tant que propriétaire, je veux donner la période à la commande `render-images`, afin d'obtenir les images dans un dossier.
 
 ## Implementation Decisions
 
-- **Outil MCP** : `preview_localisation_images` gagne deux arguments facultatifs, `from` et `to`, au format `AAAA-MM-JJ`. Sa description parle de présence et de jours UTC.
+- **Outil MCP** : `get_localisation_views` gagne deux arguments facultatifs, `from` et `to`, au format `AAAA-MM-JJ`. Sa description parle de présence et de jours UTC.
 - **Commande** : `render-images` gagne `--from` et `--to`, avec les mêmes règles et les mêmes refus. Le README est complété.
 - **Un seul lecteur de période**, partagé par l'outil et la commande : il valide les deux dates, applique le raccourcissement et donne les bornes, le texte à afficher et l'indication de raccourcissement.
 - **Bornes** : du début du jour `from` à la fin du jour `to`, en UTC, comparées au début des streams, comme dans le classement mensuel. Une date `to` future est acceptée et revient à une période sans fin, sur l'image (« since ») comme dans le résultat (`to` null) ; une date `from` future est refusée.
@@ -47,10 +47,9 @@ Le propriétaire peut donner une période quand il demande les images : elles ne
   - même année : `Seen in chat Dec 1 – Dec 31, 2026` ;
   - deux années : `Seen in chat Dec 23, 2026 – Jan 5, 2027` ;
   - un seul jour : `Seen in chat on Dec 24, 2026`.
-- **Taille des cercles** : avec une période seulement, le rayon maximal est réduit quand le plus gros groupe de l'image est sous un seuil, d'autant plus que ce groupe est petit, sans passer sous le rayon minimal. Les cercles et leur légende suivent la même échelle. Sans période, l'échelle ne change pas, même pour une région peu peuplée. Le seuil se règle sur un aperçu réel.
+- **Taille des cercles** : avec une période seulement, le rayon maximal est réduit quand le plus gros groupe de l'image est sous un seuil, d'autant plus que ce groupe est petit, sans passer sous le rayon minimal. Les cercles et leur légende suivent la même échelle. Sans période, l'échelle ne change pas, même pour une région peu peuplée. Le seuil se règle sur des images de la base réelle.
 - **Schéma** : pas de migration ; les présences et les streams portent déjà tout.
 - **Glossaire** : « Carte des viewers » et « Répartition par pays » couvrent déjà les deux cas ; ne pas introduire « viewer actif ».
-- **Fin d'implémentation** : retirer « Filtre par période » de `docs/improvements/cartes.md`, et corriger dans la spec des cartes des viewers les passages « Pas de filtre par période » et hors périmètre.
 
 ## Testing Decisions
 
@@ -58,7 +57,7 @@ Le propriétaire peut donner une période quand il demande les images : elles ne
 - **Seam principal, existant : l'outil d'aperçu appelé sur le cœur de test**, avec des streams et des messages simulés à l'horloge du harnais. À couvrir : présence dans et hors de la période, viewer présent à plusieurs streams, viewer vu hors stream, stream à cheval sur minuit UTC, stream en cours, localisation antérieure à la période, bots ignorés, cinq vues sur la même période, formes du sous-titre, raccourcissement signalé, chaque refus, région vide, résultat inchangé sans période.
 - **Seam secondaire, existant : la commande `render-images` lancée sur une base de test** : un cas avec période, un refus sans fichier écrit.
 - Aucun nouveau seam. Art antérieur : `test/cartes/` pour l'outil et la commande, `test/monthly-ranking.test.ts` pour les bornes en UTC.
-- **Vérifié à la main** : taille des cercles et lisibilité du sous-titre, par un aperçu sur la base réelle ; la carte complète garde son aspect.
+- **Vérifié à la main** : taille des cercles et lisibilité du sous-titre, par la commande avec `--bot` ; la carte complète garde son aspect.
 
 ## Out of Scope
 

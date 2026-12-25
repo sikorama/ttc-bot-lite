@@ -23,7 +23,7 @@ function countedLocalisations(db: Database.Database, period: Period | undefined)
     .all(period ? periodBounds(period) : {}) as CountedLocalisation[];
 }
 
-/** The views asked for, in publication order; all of them when none is given. */
+/** The views asked for, in output order; all of them when none is given. */
 function viewsArg(views: unknown): ViewName[] {
   if (views === undefined) return VIEW_NAMES;
   if (!Array.isArray(views) || views.length === 0) {
@@ -86,7 +86,7 @@ export const localisationImages: Feature = {
     loadedBasemap = loadNaturalEarthBasemap();
   },
   tools: {
-    preview_localisation_images: {
+    get_localisation_views: {
       description:
         'Draws the viewer maps from the localisations (ignored bots left out) and returns, for each view, ' +
         'the summary of what it shows, and its SVG when svg is true. Makes no PNG and posts nothing: on the ' +

@@ -6,13 +6,12 @@
  * is always made here, never by the bot. Posts nothing.
  * Usage: npm run render-images -- [--bot] [--out <dir>] [--svg] [--from <date> [--to <date>]] [view ...]
  */
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import Database from 'better-sqlite3';
-import { MCP_HOST, MCP_PATH } from './adapters/mcpServer.ts';
 import { DEFAULT_DATABASE_PATH } from './config.ts';
-import { BotRefusal, BotTokenError, mcpBotClient } from './console/botClient.ts';
+import { BotTimeoutError, botAccessFromEnv, mcpBotClient } from './adapters/botClient.ts';
 import { ToolError } from './core/feature.ts';
 import { loadNaturalEarthBasemap } from './features/localisationImages/basemap.ts';
 import { drawLocalisationViews } from './features/localisationImages/index.ts';
@@ -20,7 +19,7 @@ import { readPeriod, type Period } from './features/localisationImages/period.ts
 import { svgToPng } from './features/localisationImages/png.ts';
 import { VIEW_NAMES, isViewName, type ViewName } from './features/localisationImages/views.ts';
 
-/** The bot is slower than this machine, and must not be asked twice. */
+/** Long, so that a slow answer does not lead the owner to ask a second time. */
 const BOT_TIMEOUT_MS = 60_000;
 
 interface Drawings {
@@ -28,25 +27,36 @@ interface Drawings {
   period?: Period;
 }
 
+/** The first and last days given on the command line. */
+interface AskedPeriod {
+  from?: string;
+  to?: string;
+}
+
 function fail(message: string): never {
   console.error(message);
   process.exit(1);
 }
 
-async function drawnByBot(views: ViewName[], period: { from?: string; to?: string }): Promise<Drawings> {
-  const token = process.env.MCP_TOKEN?.trim();
-  if (!token) fail('Missing environment variable MCP_TOKEN. See README.md, section « Console ».');
-  const url = `http://${MCP_HOST}:${process.env.MCP_PORT?.trim() || 8787}${MCP_PATH}`;
+async function drawnByBot(outDir: string, views: ViewName[], asked: AskedPeriod): Promise<Drawings> {
   try {
-    const bot = mcpBotClient({ url, token, timeoutMs: BOT_TIMEOUT_MS });
-    return (await bot.call('preview_localisation_images', { views, svg: true, ...period })) as Drawings;
+    const access = botAccessFromEnv();
+    // Before the call, so that the bot does not draw for nothing.
+    mkdirSync(outDir, { recursive: true });
+    accessSync(outDir, constants.W_OK);
+    const bot = mcpBotClient({ ...access, name: 'ttc-bot-render-images', timeoutMs: BOT_TIMEOUT_MS });
+    return (await bot.call('get_localisation_views', { views, svg: true, ...asked })) as Drawings;
   } catch (error) {
-    if (error instanceof BotRefusal || error instanceof BotTokenError) fail(error.message);
-    fail(`The bot is out of reach, is the tunnel open? (${(error as Error).message})`);
+    const { message } = error as Error;
+    if ((error as { cause?: { code?: string } }).cause?.code === 'ECONNREFUSED') {
+      fail('The bot is out of reach: is the tunnel open?');
+    }
+    if (error instanceof BotTimeoutError) fail(`The bot may still be drawing, do not ask it again yet: ${message}.`);
+    fail(message);
   }
 }
 
-function drawnFromDatabase(databasePath: string, views: ViewName[], asked: { from?: string; to?: string }): Drawings {
+function drawnFromDatabase(databasePath: string, views: ViewName[], asked: AskedPeriod): Drawings {
   if (!existsSync(databasePath)) fail(`No database at ${databasePath}.`);
   const db = new Database(databasePath, { readonly: true, fileMustExist: true });
   try {
@@ -82,7 +92,7 @@ const asked = {
 };
 
 const { views, period } = values.bot
-  ? await drawnByBot(names, asked)
+  ? await drawnByBot(outDir, names, asked)
   : drawnFromDatabase(databasePath, names, asked);
 if (period?.shortened) console.log(`Period shortened to the first recorded stream: ${period.from}.`);
 

@@ -40,7 +40,7 @@ async function from(bot: TestBot, login: string, place: string): Promise<void> {
 }
 
 async function preview(bot: TestBot, args: Record<string, unknown> = {}): Promise<Preview> {
-  return (await bot.core.callTool('preview_localisation_images', args)) as Preview;
+  return (await bot.core.callTool('get_localisation_views', args)) as Preview;
 }
 
 test('the world map groups the localisations by 2° cells, at the barycentre of their viewers, most viewers first then north first', async () => {

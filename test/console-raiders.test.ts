@@ -1,7 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
-import { BotRefusal } from '../src/console/botClient.ts';
+import { BotRefusal } from '../src/adapters/botClient.ts';
 import type { GenerationRequest } from '../src/console/claude.ts';
 import { startConsole } from '../src/console/server.ts';
 

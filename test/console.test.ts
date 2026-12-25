@@ -2,7 +2,7 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { BotRefusal, mcpBotClient, type BotClient } from '../src/console/botClient.ts';
+import { BotRefusal, mcpBotClient, type BotClient } from '../src/adapters/botClient.ts';
 import { startConsole } from '../src/console/server.ts';
 
 const STATE = { now: '2026-12-23T20:00:00.000Z', live: true, scenario: 'comeback', pending: [], history: [] };

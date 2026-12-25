@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { BotRefusal, BotTokenError, type BotClient } from './botClient.ts';
+import { BotRefusal, BotTokenError, type BotClient } from '../adapters/botClient.ts';
 import type { BotState } from './prompt.ts';
 import { RaiderProfiles } from './raiderProfiles.ts';
 import { Proposer, type ProposalSource } from './proposals.ts';

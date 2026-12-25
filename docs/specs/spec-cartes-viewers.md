@@ -11,7 +11,7 @@ Le bot produit lui-même deux sortes d'images à partir des localisations : la *
 ## User Stories
 
 1. En tant que propriétaire, je veux demander une carte des viewers du monde par le MCP, afin de voir où se trouve la communauté sans écrire de requête.
-2. En tant que propriétaire, je veux que la prévisualisation ne poste rien sur Discord, afin de vérifier le rendu avant de le montrer.
+2. En tant que propriétaire, je veux que le bot ne poste rien sur Discord, afin de vérifier les images avant de les montrer.
 3. En tant que propriétaire, je veux obtenir les PNG par une seule commande sur ma machine, afin de ne pas charger le serveur, qui porte aussi le DNS de mon réseau.
 4. En tant que propriétaire, je veux que la prévisualisation me renvoie aussi, pour chaque vue, le résumé de ce qui est dessiné (zones et nombres de viewers, noms de villes affichés, classement des pays), afin de lire les chiffres sans déchiffrer l'image.
 5. En tant que propriétaire, je veux que la prévisualisation me renvoie aussi, à ma demande, le SVG de chaque image, afin de le récupérer en vectoriel si j'en ai besoin sans alourdir les autres réponses.
@@ -45,7 +45,7 @@ Le bot produit lui-même deux sortes d'images à partir des localisations : la *
 
 ## Implementation Decisions
 
-- **Un outil MCP** : `preview_localisation_images`, avec `views` (liste parmi `world`, `europe`, `north_america`, `south_america`, `countries`, rendues dans cet ordre ; toutes par défaut) et `svg` (booléen, faux par défaut : le SVG de chaque vue n'est renvoyé que s'il est vrai, les résumés toujours). Il ne fait aucun PNG et ne publie rien. Pas de migration.
+- **Un outil MCP** : `get_localisation_views` (nom distinct de l'ancien outil d'aperçu, qui faisait les PNG : un bot pas encore mis à jour refuse l'appel au lieu de dessiner), avec `views` (liste parmi `world`, `europe`, `north_america`, `south_america`, `countries`, rendues dans cet ordre ; toutes par défaut) et `svg` (booléen, faux par défaut : le SVG de chaque vue n'est renvoyé que s'il est vrai, les résumés toujours). Il ne fait aucun PNG et ne publie rien. Pas de migration.
 - **Commande `render-images`**, pour la machine du propriétaire : avec `--bot`, elle demande les SVG au bot en un seul appel MCP ; sans, elle les dessine à partir d'une copie de la base. Elle fait les PNG et les écrit dans un dossier.
 - **Données comptées** : toutes les localisations, sauf celles des viewers dont le login est dans la liste des bots ignorés, exclus par la même condition SQL que le classement mensuel et les totaux de soutiens (`src/features/ignoredBots.ts`). Une carte ne compte que les localisations qui ont des coordonnées ; la répartition par pays, que celles qui ont un pays (code ISO et nom). Les pays sont comptés par leur code ISO sur toutes les images, pour que le nombre de pays du sous-titre d'une carte et celui de la répartition s'accordent ; la répartition affiche le nom le plus fréquent du pays. Avec une période, seuls comptent les viewers qui y ont une présence : `docs/specs/spec-filtre-cartes.md`.
 - **Module de rendu profond** : une fonction pure qui, à partir des localisations comptées, du fond de carte et d'une vue, donne le résumé de la vue et son SVG ; la conversion SVG → PNG est une étape à part, jamais faite par le bot : elle coûte environ 70 fois le dessin et bloquerait son processus. Le résumé est la donnée que renvoie la prévisualisation et que vérifient les tests.
@@ -64,7 +64,7 @@ Le bot produit lui-même deux sortes d'images à partir des localisations : la *
 
 - Un bon test passe par l'interface publique et vérifie un comportement observable : ce que renvoie l'outil, ce que la commande écrit. Il ne vérifie ni la géométrie exacte du SVG ni les pixels du PNG.
 - **Seam principal : l'outil d'aperçu, appelé par `core.callTool` sur le cœur de test** (harnais existant, faux Discord, base en mémoire). Les localisations sont posées comme dans les tests de localisation existants (villes de la fixture, outil de pose de localisation), les bots ignorés par l'outil de la liste.
-  - Prévisualisation : regroupement par cellule de 2° (monde) et 0,5° (régions) vu dans le résumé ; une localisation hors de l'emprise d'une région n'y figure pas ; bots ignorés exclus ; localisations sans coordonnées absentes des cartes, sans pays absentes de la répartition ; top 20 et barre « others » ; noms de villes limités à 8 ; pays comptés par code ISO, de façon identique sur les cartes et la répartition ; SVG renvoyé seulement avec `svg: true` ; vue par défaut = toutes, vue inconnue et liste vide refusées  ; région vide produite ; aucune image dans le résultat.
+  - Prévisualisation : regroupement par cellule de 2° (monde) et 0,5° (régions) vu dans le résumé ; une localisation hors de l'emprise d'une région n'y figure pas ; bots ignorés exclus ; localisations sans coordonnées absentes des cartes, sans pays absentes de la répartition ; top 20 et barre « others » ; noms de villes limités à 8 ; pays comptés par code ISO, de façon identique sur les cartes et la répartition ; SVG renvoyé seulement avec `svg: true` ; vue par défaut = toutes, vue inconnue et liste vide refusées ; région vide produite ; aucune image dans le résultat.
 - **Seam secondaire : la commande**, sur une base de test et face au serveur MCP d'un cœur de test : PNG valides à la largeur attendue, un seul appel au bot, refus et jeton manquant ou refusé sans fichier écrit.
 - Art antérieur : `test/monthly-ranking.test.ts` et `test/localisations.test.ts` pour les outils via le cœur de test.
 - **Vérifié à la main** : l'aspect des images (projection, légende des tailles, placement des noms, lisibilité de l'Europe), par la commande avec `--bot`, à travers le tunnel.
@@ -76,4 +76,3 @@ Le bot produit lui-même deux sortes d'images à partir des localisations : la *
 - Toute amélioration du géocodage des localisations non trouvées.
 - Historique des publications en base.
 - Autres régions que l'Europe et les deux Amériques.
-
