@@ -118,7 +118,7 @@ test('while a live cannot be read, the bot tries again every hour, then posts on
   assert.equal(b.youtube.asked.length, 4);
 });
 
-test('a chat replay available two days after the stream is still posted', async () => {
+test('a chat replay available almost two days after the stream is still posted', async () => {
   const b = await startTestCore();
   b.youtube.lives = [live('v1', null)];
 
