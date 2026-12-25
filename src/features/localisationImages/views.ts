@@ -18,7 +18,8 @@ export interface RenderedView<Summary = unknown> {
   svg: string;
 }
 
-type ViewRenderer = (localisations: CountedLocalisation[], basemap: Basemap) => RenderedView;
+/** `period`: what the subtitle says of the period the localisations are limited to, if any. */
+type ViewRenderer = (localisations: CountedLocalisation[], basemap: Basemap, period?: string) => RenderedView;
 
 /** The regional viewer maps, in publication order. Adding a region is adding an entry here. */
 const REGIONS = {
@@ -36,7 +37,7 @@ const REGIONS = {
 const REGION_VIEWS = Object.fromEntries(
   Object.entries(REGIONS).map(([name, { title, bounds }]): [string, ViewRenderer] => [
     name,
-    (localisations, basemap) => renderViewerMap(regionalMap(title, bounds), localisations, basemap),
+    (localisations, basemap, period) => renderViewerMap(regionalMap(title, bounds), localisations, basemap, period),
   ]),
 ) as Record<keyof typeof REGIONS, ViewRenderer>;
 
@@ -45,7 +46,7 @@ const REGION_VIEWS = Object.fromEntries(
  * the tools take their names and their order from this table.
  */
 const VIEWS = {
-  world: (localisations, basemap) =>
+  world: (localisations, basemap, period) =>
     renderViewerMap(
       {
         title: 'Where the viewers are',
@@ -56,9 +57,10 @@ const VIEWS = {
       },
       localisations,
       basemap,
+      period,
     ),
   ...REGION_VIEWS,
-  countries: (localisations) => renderCountryBreakdown(localisations),
+  countries: (localisations, _basemap, period) => renderCountryBreakdown(localisations, period),
 } satisfies Record<string, ViewRenderer>;
 
 export type ViewName = keyof typeof VIEWS;
@@ -69,7 +71,12 @@ export function isViewName(name: unknown): name is ViewName {
   return typeof name === 'string' && Object.hasOwn(VIEWS, name);
 }
 
-/** Renders one view: pure, from the counted localisations and the basemap. */
-export function renderView(name: ViewName, localisations: CountedLocalisation[], basemap: Basemap): RenderedView {
-  return VIEWS[name](localisations, basemap);
+/** Renders one view: pure, from the counted localisations, the basemap and the label of their period, if any. */
+export function renderView(
+  name: ViewName,
+  localisations: CountedLocalisation[],
+  basemap: Basemap,
+  period?: string,
+): RenderedView {
+  return VIEWS[name](localisations, basemap, period);
 }

@@ -1,4 +1,4 @@
-import { COLORS, HEADER_HEIGHT, IMAGE_WIDTH, MARGIN, fixed, header, plural, svgDocument, text } from './svg.ts';
+import { COLORS, HEADER_HEIGHT, IMAGE_WIDTH, MARGIN, fixed, header, plural, svgDocument, text, withPeriod } from './svg.ts';
 import type { CountedLocalisation, RenderedView } from './views.ts';
 
 /** One bar of the breakdown: a country and its viewers. */
@@ -66,14 +66,18 @@ function bar(y: number, width: number, color: string): string {
 }
 
 /** The breakdown by country: the first countries in bars, the others in one grey bar. */
-export function renderCountryBreakdown(localisations: CountedLocalisation[]): RenderedView<CountryBreakdownSummary> {
+export function renderCountryBreakdown(
+  localisations: CountedLocalisation[],
+  period?: string,
+): RenderedView<CountryBreakdownSummary> {
   const { ranked, viewers } = ranking(localisations);
   const top = ranked.slice(0, TOP);
   const rest = ranked.slice(TOP);
   const others = rest.length > 0 ? { countries: rest.length, viewers: rest.reduce((n, c) => n + c.viewers, 0) } : null;
-  const subtitle =
-    `${plural(viewers, 'viewer')} in ${plural(ranked.length, 'country', 'countries')}` +
-    (others ? ` · top ${TOP}` : '');
+  const subtitle = withPeriod(
+    period,
+    `${plural(viewers, 'viewer')} in ${plural(ranked.length, 'country', 'countries')}` + (others ? ` · top ${TOP}` : ''),
+  );
 
   const rows = [
     ...top.map((c) => ({ label: c.country, viewers: c.viewers, color: COLORS.data })),

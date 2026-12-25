@@ -1,6 +1,6 @@
 import type { Basemap } from './basemap.ts';
 import { lambertAzimuthal, type Projection } from './projections.ts';
-import { COLORS, HEADER_HEIGHT, IMAGE_WIDTH, MARGIN, fixed, header, plural, svgDocument, text } from './svg.ts';
+import { COLORS, HEADER_HEIGHT, IMAGE_WIDTH, MARGIN, fixed, header, plural, svgDocument, text, withPeriod } from './svg.ts';
 import type { CountedLocalisation, RenderedView } from './views.ts';
 
 export interface Bounds {
@@ -57,6 +57,8 @@ export interface MapSummary {
 
 /** Radius of the largest circle of an image, in SVG units. */
 const MAX_RADIUS = 34;
+/** On an image limited to a period, a cell under this many viewers gets less than the maximum radius. */
+const FULL_SIZE_VIEWERS = 20;
 /** Radius under which a circle would not be seen. */
 const MIN_RADIUS = 2;
 const FOOTER_HEIGHT = 44;
@@ -243,12 +245,14 @@ function cityLabels(
 
 /**
  * The viewer map of `view`: one circle per cell, its area proportional to its
- * viewers, the largest circle of the image having the maximum radius.
+ * viewers, the largest circle of the image having the maximum radius (less when a
+ * period leaves only small cells).
  */
 export function renderViewerMap(
   view: MapView,
   localisations: CountedLocalisation[],
   basemap: Basemap,
+  period?: string,
 ): RenderedView<MapSummary> {
   const placed = localisations.filter(
     (l): l is CountedLocalisation & Placed => l.latitude !== null && l.longitude !== null,
@@ -257,14 +261,18 @@ export function renderViewerMap(
   const named = cellsOf(inView, view.cellDegrees);
   const cells = named.map(({ cell }) => cell);
   const countries = new Set(inView.map((l) => l.iso2).filter((c) => c !== null)).size;
-  const subtitle =
+  const subtitle = withPeriod(
+    period,
     `${plural(inView.length, 'viewer')} placed on the map, in ${plural(countries, 'country', 'countries')}` +
-    ` · grouped by ${view.cellDegrees}° cells, circle area = number of viewers`;
+      ` · grouped by ${view.cellDegrees}° cells, circle area = number of viewers`,
+  );
 
   const { toPixels, mapHeight } = frameOf(view);
   const mapBottom = HEADER_HEIGHT + mapHeight;
   const max = cells[0]?.viewers ?? 0;
-  const radius = (viewers: number) => Math.max(MIN_RADIUS, MAX_RADIUS * Math.sqrt(viewers / max));
+  // Without a period the largest circle always has the maximum radius, even in a sparse region.
+  const fullSize = period === undefined ? max : Math.max(max, FULL_SIZE_VIEWERS);
+  const radius = (viewers: number) => Math.max(MIN_RADIUS, MAX_RADIUS * Math.sqrt(viewers / fullSize));
   const labels = cityLabels(named, view.cityNames ?? 0, (cell) => {
     const [x, y] = toPixels(cell.longitude, cell.latitude);
     return { x, y, r: radius(cell.viewers) };

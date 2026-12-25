@@ -14,13 +14,14 @@ const COMMAND = fileURLToPath(new URL('../../src/renderImages.ts', import.meta.u
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const ALL_VIEWS = ['world', 'europe', 'north_america', 'south_america', 'countries'];
 
-/** A database file in a temporary directory, with two viewers placed with !from. */
-async function databaseFile(t: TestContext): Promise<{ dir: string; databasePath: string }> {
+/** A database file in a temporary directory, with two viewers placed with !from, during a stream when online. */
+async function databaseFile(t: TestContext, { online = false } = {}): Promise<{ dir: string; databasePath: string }> {
   const dir = mkdtempSync(join(tmpdir(), 'ttc-bot-images-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const bot = await startTestCore();
   importCities(bot.db, SAMPLE, bot.clock.now());
   await bot.core.callTool('set_switch', { name: 'salutations', on: false });
+  if (online) await bot.observe(true);
   await bot.message({ id: '1001', login: 'alice' }, '!from Paris, France');
   await bot.message({ id: '1002', login: 'bob' }, '!from Dijon, France');
   const databasePath = join(dir, 'ttc-bot.sqlite');
@@ -57,6 +58,27 @@ test('--out, --svg and named views write only those views, PNG and SVG, in the g
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(readdirSync(out).sort(), ['countries.png', 'countries.svg', 'europe.png', 'europe.svg']);
   assert.match(readFileSync(join(out, 'europe.svg'), 'utf8'), /^<svg /);
+});
+
+test('--from and --to limit the images to a period, shortened to the first recorded stream', async (t) => {
+  const { dir, databasePath } = await databaseFile(t, { online: true });
+
+  const result = run(['--svg', '--from', '2025-12-01', '--to', '2026-01-31', 'countries'], databasePath);
+
+  assert.equal(result.status, 0, result.stderr);
+  const svg = readFileSync(join(dir, 'images', 'countries.svg'), 'utf8');
+  assert.match(svg, /Seen in chat Jan 5 – Jan 31, 2026 · 2 viewers in 1 country/);
+  assert.match(result.stdout, /shortened.*2026-01-05/);
+});
+
+test('a refused period fails with its reason, and nothing is written', async (t) => {
+  const { dir, databasePath } = await databaseFile(t, { online: true });
+
+  const result = run(['--to', '2026-01-31', 'countries'], databasePath);
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /^to needs from[^\n]*\n$/);
+  assert.deepEqual(readdirSync(dir), ['ttc-bot.sqlite']);
 });
 
 test('an unknown view fails with the known views, and nothing is written', async (t) => {

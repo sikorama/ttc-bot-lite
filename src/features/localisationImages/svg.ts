@@ -59,6 +59,10 @@ export function svgDocument(width: number, height: number, body: string[]): stri
   ].join('\n');
 }
 
+export function withPeriod(period: string | undefined, subtitle: string): string {
+  return period === undefined ? subtitle : `${period} · ${subtitle}`;
+}
+
 export function plural(n: number, word: string, words = `${word}s`): string {
   return `${n} ${n === 1 ? word : words}`;
 }

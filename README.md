@@ -73,10 +73,10 @@ Données des villes : [simplemaps.com](https://simplemaps.com/data/world-cities)
 ## Générer les cartes des viewers sans le MCP
 
 ```sh
-npm run render-images -- [--out <dossier>] [--svg] [vue ...]
+npm run render-images -- [--out <dossier>] [--svg] [--from <date> [--to <date>]] [vue ...]
 ```
 
-La commande dessine les cartes des viewers et la répartition par pays à partir de la base, ouverte en lecture seule (le bot peut tourner), et écrit `<vue>.png` (et `<vue>.svg` avec `--svg`) dans le dossier choisi, par défaut `images/` à côté de la base, en remplaçant les fichiers précédents. Vues, écrites dans cet ordre quel que soit celui des arguments : `world`, `europe`, `north_america`, `south_america`, `countries` ; toutes sans argument. Elle ne poste rien : la publication sur Discord passe par l'outil MCP `publish_localisation_images`.
+La commande dessine les cartes des viewers et la répartition par pays à partir de la base, ouverte en lecture seule (le bot peut tourner), et écrit `<vue>.png` (et `<vue>.svg` avec `--svg`) dans le dossier choisi, par défaut `images/` à côté de la base, en remplaçant les fichiers précédents. Vues, écrites dans cet ordre quel que soit celui des arguments : `world`, `europe`, `north_america`, `south_america`, `countries` ; toutes sans argument. Avec `--from` (et `--to`, compris dans la période), au format `AAAA-MM-JJ` en UTC, seuls comptent les viewers qui ont une présence à un stream commencé dans la période ; un début antérieur au premier stream enregistré y est ramené. Elle ne poste rien : la publication sur Discord passe par l'outil MCP `publish_localisation_images`.
 
 Sur le serveur : `make images` (bot en marche) écrit dans `DATA_DIR/images` ; `make images VIEWS="world europe" SVG=1` pour choisir les vues et ajouter les SVG.
 
