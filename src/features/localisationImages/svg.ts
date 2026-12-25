@@ -59,8 +59,9 @@ export function svgDocument(width: number, height: number, body: string[]): stri
   ].join('\n');
 }
 
-export function withPeriod(period: string | undefined, subtitle: string): string {
-  return period === undefined ? subtitle : `${period} · ${subtitle}`;
+/** The subtitle, opened by the period the image is limited to, if any. */
+export function withPeriod(periodLabel: string | undefined, subtitle: string): string {
+  return periodLabel === undefined ? subtitle : `${periodLabel} · ${subtitle}`;
 }
 
 export function plural(n: number, word: string, words = `${word}s`): string {

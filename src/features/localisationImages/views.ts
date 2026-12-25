@@ -18,8 +18,8 @@ export interface RenderedView<Summary = unknown> {
   svg: string;
 }
 
-/** `period`: what the subtitle says of the period the localisations are limited to, if any. */
-type ViewRenderer = (localisations: CountedLocalisation[], basemap: Basemap, period?: string) => RenderedView;
+/** `periodLabel`: what the subtitle says of the period the localisations are limited to, if any. */
+type ViewRenderer = (localisations: CountedLocalisation[], basemap: Basemap, periodLabel?: string) => RenderedView;
 
 /** The regional viewer maps, in publication order. Adding a region is adding an entry here. */
 const REGIONS = {
@@ -37,7 +37,7 @@ const REGIONS = {
 const REGION_VIEWS = Object.fromEntries(
   Object.entries(REGIONS).map(([name, { title, bounds }]): [string, ViewRenderer] => [
     name,
-    (localisations, basemap, period) => renderViewerMap(regionalMap(title, bounds), localisations, basemap, period),
+    (localisations, basemap, periodLabel) => renderViewerMap(regionalMap(title, bounds), localisations, basemap, periodLabel),
   ]),
 ) as Record<keyof typeof REGIONS, ViewRenderer>;
 
@@ -46,7 +46,7 @@ const REGION_VIEWS = Object.fromEntries(
  * the tools take their names and their order from this table.
  */
 const VIEWS = {
-  world: (localisations, basemap, period) =>
+  world: (localisations, basemap, periodLabel) =>
     renderViewerMap(
       {
         title: 'Where the viewers are',
@@ -57,10 +57,10 @@ const VIEWS = {
       },
       localisations,
       basemap,
-      period,
+      periodLabel,
     ),
   ...REGION_VIEWS,
-  countries: (localisations, _basemap, period) => renderCountryBreakdown(localisations, period),
+  countries: (localisations, _basemap, periodLabel) => renderCountryBreakdown(localisations, periodLabel),
 } satisfies Record<string, ViewRenderer>;
 
 export type ViewName = keyof typeof VIEWS;
@@ -76,7 +76,7 @@ export function renderView(
   name: ViewName,
   localisations: CountedLocalisation[],
   basemap: Basemap,
-  period?: string,
+  periodLabel?: string,
 ): RenderedView {
-  return VIEWS[name](localisations, basemap, period);
+  return VIEWS[name](localisations, basemap, periodLabel);
 }

@@ -69,4 +69,4 @@ Le propriétaire peut donner une période quand il demande les images : elles ne
 
 ## Further Notes
 
-- Le premier stream enregistré est celui du 23 décembre 2026. Au cadrage, 50 viewers placés sur la carte ont une présence : les cartes filtrées se rempliront au fil des streams.
+- Le premier stream enregistré est celui du 23 décembre 2026.

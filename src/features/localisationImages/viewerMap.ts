@@ -252,7 +252,7 @@ export function renderViewerMap(
   view: MapView,
   localisations: CountedLocalisation[],
   basemap: Basemap,
-  period?: string,
+  periodLabel?: string,
 ): RenderedView<MapSummary> {
   const placed = localisations.filter(
     (l): l is CountedLocalisation & Placed => l.latitude !== null && l.longitude !== null,
@@ -262,7 +262,7 @@ export function renderViewerMap(
   const cells = named.map(({ cell }) => cell);
   const countries = new Set(inView.map((l) => l.iso2).filter((c) => c !== null)).size;
   const subtitle = withPeriod(
-    period,
+    periodLabel,
     `${plural(inView.length, 'viewer')} placed on the map, in ${plural(countries, 'country', 'countries')}` +
       ` · grouped by ${view.cellDegrees}° cells, circle area = number of viewers`,
   );
@@ -271,7 +271,7 @@ export function renderViewerMap(
   const mapBottom = HEADER_HEIGHT + mapHeight;
   const max = cells[0]?.viewers ?? 0;
   // Without a period the largest circle always has the maximum radius, even in a sparse region.
-  const fullSize = period === undefined ? max : Math.max(max, FULL_SIZE_VIEWERS);
+  const fullSize = periodLabel === undefined ? max : Math.max(max, FULL_SIZE_VIEWERS);
   const radius = (viewers: number) => Math.max(MIN_RADIUS, MAX_RADIUS * Math.sqrt(viewers / fullSize));
   const labels = cityLabels(named, view.cityNames ?? 0, (cell) => {
     const [x, y] = toPixels(cell.longitude, cell.latitude);

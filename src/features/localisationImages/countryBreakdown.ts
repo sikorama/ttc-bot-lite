@@ -68,14 +68,14 @@ function bar(y: number, width: number, color: string): string {
 /** The breakdown by country: the first countries in bars, the others in one grey bar. */
 export function renderCountryBreakdown(
   localisations: CountedLocalisation[],
-  period?: string,
+  periodLabel?: string,
 ): RenderedView<CountryBreakdownSummary> {
   const { ranked, viewers } = ranking(localisations);
   const top = ranked.slice(0, TOP);
   const rest = ranked.slice(TOP);
   const others = rest.length > 0 ? { countries: rest.length, viewers: rest.reduce((n, c) => n + c.viewers, 0) } : null;
   const subtitle = withPeriod(
-    period,
+    periodLabel,
     `${plural(viewers, 'viewer')} in ${plural(ranked.length, 'country', 'countries')}` + (others ? ` · top ${TOP}` : ''),
   );
 

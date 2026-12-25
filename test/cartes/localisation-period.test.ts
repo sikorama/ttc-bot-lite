@@ -77,6 +77,11 @@ test('the period opens the subtitle of every view and is returned; without a per
   for (const { view, summary } of all.views) {
     assert.ok(summary.subtitle.startsWith('Seen in chat since Dec 1, 2026 · '), `${view}: ${summary.subtitle}`);
   }
+  // Paris is on the world map, in Europe and in the breakdown, not in the Americas.
+  assert.deepEqual(
+    all.views.map((v) => v.summary.viewers),
+    [1, 1, 0, 0, 1],
+  );
   assert.deepEqual(all.period, { from: '2026-12-01', to: null, shortened: false });
 
   assert.equal(
@@ -165,15 +170,18 @@ test('a period that makes no sense is refused with its reason, and nothing is po
 test('publishing with a period posts the images of the preview, and returns the period', async () => {
   const bot = await botWithViewers({ alice: FRANCE, bob: FRANCE });
   await stream(bot, '2026-12-01T20:00:00Z', ['alice']);
-  const args = { views: ['countries'], from: '2026-12-01' };
+  const args = { views: ['europe', 'countries'], from: '2026-12-01' };
 
   const shown = await bot.core.callTool('preview_localisation_images', args);
   const result = await bot.core.callTool('publish_localisation_images', args);
 
   assert.ok(shown instanceof ToolResultWithImages);
-  assert.deepEqual(bot.discord.posts[0]!.files[0]!.data, shown.images[0]!.data);
+  assert.deepEqual(
+    bot.discord.posts[0]!.files.map((f) => f.data),
+    shown.images.map((i) => i.data),
+  );
   assert.deepEqual(result, {
-    posted: ['countries.png'],
+    posted: ['europe.png', 'countries.png'],
     period: { from: '2026-12-01', to: null, shortened: false },
   });
 });

@@ -69,7 +69,7 @@ export function renderLocalisationImages(db: Database.Database, basemap: Basemap
   });
 }
 
-/** Each view asked for, with its summary and SVG, and its PNG image; and the period, for the result, when there is one. */
+/** Each view asked for, with its summary and SVG, and its PNG image; and the period, if any. */
 function renderRequestedViews(args: Record<string, unknown>, ctx: Context) {
   const basemap = loadedBasemap;
   if (basemap === undefined) throw new Error('The basemap is loaded when the localisationImages feature starts.');
@@ -82,7 +82,7 @@ function renderRequestedViews(args: Record<string, unknown>, ctx: Context) {
     mimeType: 'image/png',
     data: png,
   }));
-  return { views, images, period: period ? { period } : {} };
+  return { views, images, period };
 }
 
 const DAY_PATTERN = '^\\d{4}-\\d{2}-\\d{2}$';
@@ -134,7 +134,7 @@ export const localisationImages: Feature = {
         return new ToolResultWithImages(
           {
             views: views.map(({ view, summary, svg }) => (withSvg ? { view, summary, svg } : { view, summary })),
-            ...period,
+            ...(period && { period }),
           },
           images,
         );
@@ -163,7 +163,7 @@ export const localisationImages: Feature = {
         } catch (error) {
           throw new ToolError(`Nothing was posted: ${(error as Error).message}`);
         }
-        return { posted: images.map((i) => i.name), ...period };
+        return { posted: images.map((i) => i.name), ...(period && { period }) };
       },
     },
   },

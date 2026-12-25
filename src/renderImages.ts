@@ -39,11 +39,6 @@ if (!existsSync(databasePath)) {
   process.exit(1);
 }
 const db = new Database(databasePath, { readonly: true, fileMustExist: true });
-const period = periodAsked();
-const rendered = renderLocalisationImages(db, loadNaturalEarthBasemap(), views, period);
-db.close();
-if (period?.shortened) console.log(`Period shortened to the first recorded stream: ${period.from}.`);
-
 /** The period given by --from and --to; a refused one ends the command with its reason. */
 function periodAsked(): Period | undefined {
   try {
@@ -54,6 +49,11 @@ function periodAsked(): Period | undefined {
     process.exit(1);
   }
 }
+
+const period = periodAsked();
+const rendered = renderLocalisationImages(db, loadNaturalEarthBasemap(), views, period);
+db.close();
+if (period?.shortened) console.log(`Period shortened to the first recorded stream: ${period.from}.`);
 
 mkdirSync(outDir, { recursive: true });
 for (const { view, svg, png } of rendered) {
