@@ -113,6 +113,20 @@ test('a period that starts before the first recorded stream is shortened to it, 
   assert.deepEqual(period, { from: '2026-12-23', to: null, shortened: true });
 });
 
+test('a period that ends after today is drawn up to now, on the image and in the result', async () => {
+  const bot = await botWithViewers({ alice: FRANCE });
+  await stream(bot, '2026-12-23T21:00:00Z', ['alice']);
+  await goTo(bot, '2026-12-25T12:00:00Z');
+  const asked = (to: string) => preview(bot, { views: ['countries'], from: '2026-12-23', to });
+
+  const later = await asked('2026-12-31');
+  assert.equal(later.views[0]!.summary.subtitle, 'Seen in chat since Dec 23, 2026 · 1 viewer in 1 country');
+  assert.deepEqual(later.period, { from: '2026-12-23', to: null, shortened: false });
+
+  const today = await asked('2026-12-25');
+  assert.equal(today.views[0]!.summary.subtitle, 'Seen in chat Dec 23 – Dec 25, 2026 · 1 viewer in 1 country');
+});
+
 test('a stream counts whole for the UTC day it starts, the one under way included', async () => {
   const bot = await botWithViewers({ alice: FRANCE });
   await goTo(bot, '2026-12-31T23:50:00Z');

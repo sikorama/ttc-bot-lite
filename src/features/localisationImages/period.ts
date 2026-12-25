@@ -28,7 +28,8 @@ function dayArg(name: string, value: unknown): string {
 /**
  * The period asked for by its first and last days, or undefined without any.
  * There is no presence before the first recorded stream: a period that starts
- * earlier is shortened to it, so that the images do not claim more than the data.
+ * earlier is shortened to it, and one that ends after today goes up to now, so
+ * that the images do not claim more than the data.
  */
 export function readPeriod(
   db: Database.Database,
@@ -48,7 +49,8 @@ export function readPeriod(
   if (to !== null && to < first) {
     throw new ToolError(`The period ends before the first recorded stream, on ${first}.`);
   }
-  return from < first ? { from: first, to, shortened: true } : { from, to, shortened: false };
+  const shortened = from < first;
+  return { from: shortened ? first : from, to: to !== null && to > dayOf(now) ? null : to, shortened };
 }
 
 /** Its bounds in time: [start, end), end being null up to now. */
