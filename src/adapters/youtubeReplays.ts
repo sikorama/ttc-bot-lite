@@ -260,7 +260,11 @@ export function youtubeReplays(options: { channelId: string; log(message: string
         }
       }
       // Older lives may be unlisted: a whole list with none before the stream is complete all the same.
-      if (!hasMoreLives(channelPage)) return lives;
+      if (!hasMoreLives(channelPage)) {
+        // Said, since a cut list would pass for a whole one if YouTube changed how it ends.
+        options.log(`YouTube: no live older than the stream on the page of the channel, ${ids.length} listed`);
+        return lives;
+      }
       throw new Error('YouTube: the stream is too old for the page of the channel');
     },
   };

@@ -129,7 +129,7 @@ test('a page gives the next one, the view of all messages, and the kinds of item
 });
 
 /** YouTube with these lives on the page of the channel, whose chats hold one new member each. */
-function fakeYoutube(t: TestContext, lives: { id: string; start: string; end: string }[], afterLives = '') {
+function fakeYoutube(t: TestContext, lives: { id: string; start: string; end: string }[], afterLives = '', logs: string[] = []) {
   const tiles = lives.map(({ id }) => `{"richItemRenderer":{"contentId":"${id}"}}`).join(',');
   // The panels of the page always hold a continuation of their own.
   const panel = '"itemSectionRenderer":{"contents":[{"continuationItemRenderer":{}}]}';
@@ -149,23 +149,25 @@ function fakeYoutube(t: TestContext, lives: { id: string; start: string; end: st
     };
     return Response.json(page([{ liveChatMembershipItemRenderer: author }], { header }));
   });
-  return youtubeReplays({ channelId: 'UCchannel', log: () => {} });
+  return youtubeReplays({ channelId: 'UCchannel', log: (message) => logs.push(message) });
 }
 
 const FROM = Date.parse('2026-01-05T20:00:00Z');
 const TO = Date.parse('2026-01-05T22:00:00Z');
-const during = { id: 'aaaaaaaaaa1', start: '2026-01-05T20:05:00Z', end: '2026-01-05T22:01:00Z' };
+const liveDuringStream = { id: 'aaaaaaaaaa1', start: '2026-01-05T20:05:00Z', end: '2026-01-05T22:01:00Z' };
 
-test('the lives of a stream are read when the channel lists none older', async (t) => {
-  const youtube = fakeYoutube(t, [during]);
+test('the lives of a stream are read when the channel lists none older, which the log says', async (t) => {
+  const logs: string[] = [];
+  const youtube = fakeYoutube(t, [liveDuringStream], '', logs);
 
   assert.deepEqual(await youtube.livesDuring(FROM, TO), [
     { videoId: 'aaaaaaaaaa1', supports: [{ ...base, type: 'member' }] },
   ]);
+  assert.deepEqual(logs, ['YouTube: no live older than the stream on the page of the channel, 1 listed']);
 });
 
 test('a stream reaching past the lives given by a cut list is refused', async (t) => {
-  const youtube = fakeYoutube(t, [during], ',{"continuationItemRenderer":{}}');
+  const youtube = fakeYoutube(t, [liveDuringStream], ',{"continuationItemRenderer":{}}');
 
   await assert.rejects(youtube.livesDuring(FROM, TO), /too old/);
 });
