@@ -12,6 +12,10 @@ _Avoid_ : user, utilisateur, chatter
 Viewer qui porte le badge de modérateur de la chaîne ; le broadcaster a les mêmes droits dans le chat, mais n'est pas remercié comme mod.
 _Avoid_ : modérateur (en code), admin
 
+**Propriétaire** :
+Personne qui gère le bot et utilise la console ; mod de la chaîne, elle n'est pas le broadcaster.
+_Avoid_ : owner (sauf en code), admin, streamer
+
 **Localisation** :
 Ville et pays qu'un viewer a déclarés avec `!from`.
 _Avoid_ : location, position, pin
@@ -73,6 +77,10 @@ _Avoid_ : ligne par défaut, ligne de raid
 **Interpellation** :
 Message d'un viewer adressé au bot pendant un stream, parce qu'il le mentionne ou le nomme ; c'est le seul message du chat dont le texte est conservé.
 _Avoid_ : mention, question, ping
+
+**Message au propriétaire** :
+Message d'un viewer adressé au propriétaire, parce qu'il le mentionne ou le nomme, pendant un stream ou non ; le bot n'y répond jamais. Un même message peut être aussi une interpellation.
+_Avoid_ : interpellation (réservé au bot), mention, ping
 
 **Réponse** :
 Message du bot qui répond à une interpellation, tiré d'une ligne de réponse ou envoyé depuis la console ; elle tient lieu de salutation si le viewer n'a pas encore été salué.
