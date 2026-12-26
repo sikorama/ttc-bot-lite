@@ -46,7 +46,7 @@ Sans tunnel ou sans jeton valide, le serveur ne répond pas (`401`).
 
 ## Console
 
-La console est une page web, sur la machine du propriétaire, qui montre les messages adressés au bot pendant un stream, permet d'y répondre à sa place, de garder les bonnes réponses et d'écrire des lignes pour les raideurs. Le tunnel SSH ouvert et `MCP_TOKEN` dans le `.env` (celui du bot) :
+La console est une page web, sur la machine du propriétaire, qui montre les messages adressés au bot pendant un stream et ceux adressés au propriétaire, permet de répondre à la place du bot, de garder les bonnes réponses et d'écrire des lignes pour les raideurs, et prévient par un son. Le tunnel SSH ouvert et `MCP_TOKEN` dans le `.env` (celui du bot) :
 
 ```sh
 npm run console
@@ -57,6 +57,10 @@ puis ouvrir <http://127.0.0.1:8788> (`CONSOLE_PORT` pour changer de port, `MCP_P
 Sous chaque interpellation en attente, Claude propose deux réponses, à envoyer telles quelles ou modifiées ; rien ne part sans validation. Elles viennent de la commande `claude` (Claude Code) de la machine, avec le compte qui y est connecté : les messages adressés au bot passent donc par ce compte. Sans elle, la console marche, sans propositions. Leur contexte se lit dans `console/contexte/` (non versionné), relu à chaque demande : `contexte.md`, notes libres sur les streamers, le programme et les sujets à éviter, et l'export CSV de StreamerSonglist.
 
 Sous les interpellations, une fiche par raideur sans ligne de salutation personnelle avec `#twitch`, même hors stream : son raid, sa bio, son dernier stream, et trois lignes proposées par Claude. « Enregistrer » garde les lignes cochées et celle écrite à la main, pour ses prochains shoutouts et salutations ; rien ne part dans le chat. « Ignorer » écarte la fiche jusqu'à son prochain raid. La bio et le titre passent eux aussi par le compte de la commande `claude`.
+
+« Pour toi » montre les messages adressés au propriétaire, pendant un stream ou non : ceux qui contiennent son pseudo, avec ou sans `@`, ou un de ses surnoms, à donner dans « Réglages » (un surnom écrit avec un `@` ne compte que comme mention). On y répond dans le chat, avec son propre compte. Le bot garde les 50 derniers en mémoire, 24 heures au plus : un redémarrage les perd. Ils ne sont ni enregistrés en base, ni transmis à Claude par la console.
+
+Les sons, coupés au départ, s'activent par le bouton de l'en-tête ou dans « Réglages », avec le volume et une case par type : interpellation en attente, message au propriétaire, fiche de raideur prête, bot injoignable depuis 15 secondes. Le navigateur retient ces réglages et le dernier message vu. Après un rechargement de la page, il peut bloquer le son jusqu'au premier clic ; le bouton de l'en-tête le dit.
 
 ## Importer les villes (géocodage de `!from`)
 

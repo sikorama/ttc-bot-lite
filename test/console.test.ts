@@ -252,3 +252,29 @@ test('another site cannot keep the console open with a plain request', async (t)
   assert.equal((await request(port, { path: '/', headers })).status, 200, 'following a link to the page is fine');
   assert.equal(bot.calls.length, 0);
 });
+
+test("the owner's names are saved by the bot, whose refusal is given to the page, and not for another site", async (t) => {
+  const { bot, url } = await openConsole(t);
+  const names = { login: 'steph_s', nicknames: ['boss', '@chief'] };
+
+  assert.equal((await post(url, '/api/owner', names, { Origin: 'https://evil.example' })).status, 403);
+  assert.equal(bot.calls.length, 0);
+  assert.equal((await post(url, '/api/owner', names)).status, 200);
+  assert.deepEqual(bot.calls, [{ name: 'set_owner_names', args: names }]);
+
+  bot.answer = () => {
+    throw new BotRefusal('nicknames must be a list of names.');
+  };
+  const refused = await post(url, '/api/owner', { login: 'steph_s', nicknames: [''] });
+  assert.equal(refused.status, 422);
+  assert.deepEqual(await refused.json(), { error: 'nicknames must be a list of names.' });
+});
+
+test('every script of the page is served', async (t) => {
+  const { url } = await openConsole(t);
+  for (const name of ['alerts.js', 'sounds.js']) {
+    const script = await fetch(`${url}/${name}`);
+    assert.equal(script.status, 200, name);
+    assert.match(script.headers.get('content-type')!, /javascript/);
+  }
+});

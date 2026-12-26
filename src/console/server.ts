@@ -44,9 +44,13 @@ function pageFile(name: string): Buffer {
   return readFileSync(new URL(`./page/${name}`, import.meta.url));
 }
 
+const SCRIPT_TYPE = 'text/javascript; charset=utf-8';
+
 const PAGE_FILES: Record<string, { type: string; body: Buffer }> = {
   '/': { type: 'text/html; charset=utf-8', body: pageFile('index.html') },
-  '/app.js': { type: 'text/javascript; charset=utf-8', body: pageFile('app.js') },
+  '/app.js': { type: SCRIPT_TYPE, body: pageFile('app.js') },
+  '/alerts.js': { type: SCRIPT_TYPE, body: pageFile('alerts.js') },
+  '/sounds.js': { type: SCRIPT_TYPE, body: pageFile('sounds.js') },
   '/style.css': { type: 'text/css; charset=utf-8', body: pageFile('style.css') },
 };
 
@@ -67,6 +71,7 @@ const ACTIONS: Record<string, (body: Record<string, unknown>) => { tool: string;
   '/api/review': ({ id, toReview }) => ({ tool: 'review_interpellation', args: { id, to_review: toReview } }),
   '/api/raider/save': ({ raiderId, lines }) => ({ tool: 'save_raider_lines', args: { raider_id: raiderId, lines } }),
   '/api/raider/ignore': ({ raiderId }) => ({ tool: 'ignore_raider', args: { raider_id: raiderId } }),
+  '/api/owner': ({ login, nicknames }) => ({ tool: 'set_owner_names', args: { login, nicknames } }),
 };
 
 /**

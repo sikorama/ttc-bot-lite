@@ -26,6 +26,7 @@ const bob = { id: 2, displayName: 'Bob', login: 'bob', text: 'ttcbot do you like
 
 interface PageEvent {
   connected: boolean;
+  state: { owner?: object };
   proposals: Record<string, { status: string; texts: string[] }>;
   model: string;
   models: string[];
@@ -40,13 +41,14 @@ async function openConsole(
     files?: Record<string, string>;
     history?: object[];
     random?: () => number;
+    owner?: object;
   },
 ) {
   const contextDir = mkdtempSync(join(tmpdir(), 'ttc-console-'));
   t.after(() => rmSync(contextDir, { recursive: true, force: true }));
   for (const [name, text] of Object.entries(options.files ?? {})) writeFileSync(join(contextDir, name), text);
   const scenarios = [{ name: 'comeback', active: true, themes: [{ name: 'default', lines: [{ text: 'So happy to be back #name!' }] }] }];
-  const state = { now: '2026-12-23T21:30:00.000Z', scenario: 'comeback', scenarios, pending: options.pending, history: options.history ?? [] };
+  const state = { now: '2026-12-23T21:30:00.000Z', scenario: 'comeback', scenarios, pending: options.pending, history: options.history ?? [], owner: options.owner };
   const requests: GenerationRequest[] = [];
   const server = await startConsole({
     bot: { call: async () => state },
@@ -194,4 +196,12 @@ test('the owner chooses the model of the next proposals', async (t) => {
 test('without any context file, proposals still work', async (t) => {
   const { until } = await openConsole(t, { pending: [bob], generate: async () => ['  one\nline ', ''] });
   assert.deepEqual((await until(ready(2))).proposals[2]!.texts, ['one line']);
+});
+
+test('the messages to the owner reach the page, but not Claude', async (t) => {
+  const owner = { login: 'steph_s', nicknames: [], messages: [{ id: 5, login: 'alice', displayName: 'Alice', text: '@steph_s nice xylophone' }] };
+  const { requests, until } = await openConsole(t, { pending: [bob], owner, generate: async () => ['a', 'b'] });
+  assert.deepEqual((await until(ready(2))).state.owner, owner);
+  assert.equal(requests.length, 1);
+  assert.doesNotMatch(JSON.stringify(requests), /xylophone|steph_s/);
 });

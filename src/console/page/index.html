@@ -5,14 +5,34 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Console TTC Bot</title>
     <link rel="stylesheet" href="/style.css" />
-    <script src="/app.js" defer></script>
+    <script src="/app.js" type="module"></script>
   </head>
   <body>
     <header>
       <h1>Console TTC Bot</h1>
       <label id="model" hidden>Propositions par <select></select></label>
+      <button id="sound" type="button">Son coupé</button>
       <p id="status" role="status">Connexion…</p>
     </header>
+    <details id="settings">
+      <summary>Réglages</summary>
+      <div class="panels">
+        <form id="owner-settings" hidden>
+          <h2>Tes noms</h2>
+          <label>Ton pseudo Twitch <input id="owner-login" autocomplete="off" spellcheck="false" /></label>
+          <label>Tes surnoms, séparés par des virgules <input id="owner-nicknames" autocomplete="off" spellcheck="false" /></label>
+          <p class="note">Un surnom écrit avec un @ ne compte que comme mention.</p>
+          <div class="actions"><button class="primary">Enregistrer</button></div>
+          <p class="error" role="alert" hidden></p>
+        </form>
+        <div>
+          <h2>Sons</h2>
+          <label class="check"><input id="sound-on" type="checkbox" /> Activer les sons</label>
+          <label>Volume <input id="sound-volume" type="range" min="0" max="100" /></label>
+          <div id="sound-types"></div>
+        </div>
+      </div>
+    </details>
     <main>
       <div>
         <section>
@@ -25,11 +45,25 @@
           <div id="raiders"></div>
         </section>
       </div>
-      <section>
-        <h2>Historique du stream</h2>
-        <p id="no-history" class="empty">Aucun message adressé au bot.</p>
-        <div id="history"></div>
-      </section>
+      <div>
+        <section id="owner-section" hidden>
+          <div class="title">
+            <h2>Pour toi</h2>
+            <button id="all-seen" type="button" hidden>Tout est vu</button>
+          </div>
+          <p id="no-owner-login" class="empty">
+            Donne ton pseudo pour voir ici les messages qui te sont adressés.
+            <button id="give-login" type="button">Donner mon pseudo</button>
+          </p>
+          <p id="no-owner-message" class="empty">Aucun message pour toi.</p>
+          <div id="owner-messages"></div>
+        </section>
+        <section>
+          <h2>Historique du stream</h2>
+          <p id="no-history" class="empty">Aucun message adressé au bot.</p>
+          <div id="history"></div>
+        </section>
+      </div>
     </main>
   </body>
 </html>

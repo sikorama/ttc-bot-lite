@@ -15,6 +15,8 @@ import {
   setToReview,
   withdrawReply,
 } from './interpellationLog.ts';
+import { nicknamesArg, searchNames, wholeName, withoutNames } from './names.ts';
+import { ownerView } from './ownerMessages.ts';
 import { raiderCards } from './raiders.ts';
 import { personalLines, renderLineFor, startSalutationDelay } from './salutations.ts';
 import {
@@ -62,42 +64,16 @@ function hasRealWord(words: string): boolean {
   return words.split(' ').some((word) => /\p{L}{2}/u.test(word) && word !== 'xd');
 }
 
-/** Source of a regular expression that finds one of the names, not inside a longer word. */
-function wholeName(names: string[]): string {
-  const escaped = names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  return `(?<![\\p{L}\\p{N}_])(?:${escaped.join('|')})(?![\\p{L}\\p{N}_])`;
-}
-
-function withoutAccents(text: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '');
-}
-
-/** Normalized words without the names, normalized too. */
-function withoutNames(words: string, names: string[]): string {
-  for (const name of names) {
-    // Names share the space between two of them, hence the loop.
-    while (words.includes(name)) words = words.replace(name, ' ');
-  }
-  return words;
-}
-
 /**
  * The words of a message addressed to the bot, without the bot's names;
  * undefined when it is not addressed to it. A nickname without another word
  * does not count, unless it is a mention.
  */
 function wordsToBot(text: string, botLogin: string, names: string[]): string | undefined {
-  const login = normalizeWords(botLogin);
-  const plainNames = names.filter((name) => !name.startsWith('@')).map(normalizeWords);
-  const bareNames = names.map((name) => withoutAccents(name.replace(/^@/, '')));
-  const unaccented = withoutAccents(text);
-  const unmentioned = names.length ? unaccented.replace(new RegExp(`@${wholeName(bareNames)}`, 'giu'), ' ') : unaccented;
-
-  const original = normalizeWords(unmentioned);
-  const words = withoutNames(original, [login, ...plainNames]);
-  if (unmentioned !== unaccented) return words;
+  const { mentioned, original, words } = searchNames(text, botLogin, names);
+  if (mentioned) return words;
   if (words === original) return undefined;
-  if (!original.includes(login) && !hasRealWord(withoutNames(words, names.map(normalizeWords)))) return undefined;
+  if (!original.includes(normalizeWords(botLogin)) && !hasRealWord(withoutNames(words, names.map(normalizeWords)))) return undefined;
   return words;
 }
 
@@ -313,6 +289,7 @@ export const interpellations: Feature = {
             .map((i) => ({ ...i, personalLines: personalLines(db, i.login) })),
           history: all.filter((i) => i.status !== 'pending'),
           raiders: raiderCards(db),
+          owner: ownerView(ctx),
         };
       },
     },
@@ -334,11 +311,7 @@ export const interpellations: Feature = {
         required: ['nicknames'],
       },
       run(args, ctx) {
-        const names = args.nicknames;
-        if (!Array.isArray(names) || !names.every((n) => typeof n === 'string' && normalizeWords(n).trim() !== '')) {
-          throw new ToolError('nicknames must be a list of names.');
-        }
-        setSetting(ctx.db, NICKNAMES_SETTING, JSON.stringify(names.map((n: string) => n.trim())), ctx.nowIso());
+        setSetting(ctx.db, NICKNAMES_SETTING, JSON.stringify(nicknamesArg(args.nicknames)), ctx.nowIso());
         return nicknames(ctx.db);
       },
     },

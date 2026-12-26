@@ -5,6 +5,7 @@ import { interpellations } from './interpellations.ts';
 import { localisationImages } from './localisationImages/index.ts';
 import { localisations } from './localisations.ts';
 import { monthlyRanking } from './monthlyRanking.ts';
+import { ownerMessages } from './ownerMessages.ts';
 import { presences } from './presences.ts';
 import { productions } from './productions.ts';
 import { raiders } from './raiders.ts';
@@ -36,6 +37,7 @@ export const features: Feature[] = [
   monthlyRanking,
   switches,
   scenarios,
+  ownerMessages,
   interpellations,
   salutations,
   shoutouts,

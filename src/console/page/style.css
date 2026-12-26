@@ -19,6 +19,18 @@ h2 { margin: 0 0 10px; font-size: 1rem; }
 #status.bad { color: var(--bad); font-weight: 600; }
 main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 28px; padding: 20px; }
 main section + section { margin-top: 28px; }
+#settings { padding: 10px 20px; border-bottom: 1px solid var(--line); }
+.panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px 28px; }
+#settings label { display: block; margin: 6px 0; }
+#settings input:not([type='checkbox']) { display: block; width: 100%; margin-top: 2px; font: inherit; accent-color: var(--accent); }
+#settings input:not([type]) { padding: 6px 8px; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
+#settings input[type='checkbox'] { accent-color: var(--accent); }
+.sound-type { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.title { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+.title h2 { margin: 0; }
+.title button { font-size: .875rem; }
+.card.unseen { border-left: 4px solid var(--accent); }
+.new { color: var(--accent); font-weight: 600; }
 .empty { color: var(--soft); }
 .card { margin-bottom: 12px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
 .waiting { border-left: 4px solid var(--accent); }
@@ -36,6 +48,8 @@ main section + section { margin-top: 28px; }
 .about.bad { color: var(--bad); }
 .line { display: flex; gap: 8px; align-items: flex-start; }
 .line input { width: 1.1rem; height: 1.1rem; margin-top: 10px; accent-color: var(--accent); }
+#sound { order: 2; font-size: .9rem; }
+#sound.bad { color: var(--bad); border-color: var(--bad); }
 #model { order: 1; margin-left: auto; color: var(--soft); font-size: .9rem; }
 .error { margin: 6px 0 0; color: var(--bad); }
 textarea { display: block; width: 100%; min-height: 3.2em; padding: 8px; resize: vertical; font: inherit; color: inherit;
