@@ -272,7 +272,7 @@ test("the owner's names are saved by the bot, whose refusal is given to the page
 
 test('every script of the page is served', async (t) => {
   const { url } = await openConsole(t);
-  for (const name of ['alerts.js', 'sounds.js']) {
+  for (const name of ['alerts.js', 'page.js', 'soundPanel.js', 'sounds.js']) {
     const script = await fetch(`${url}/${name}`);
     assert.equal(script.status, 200, name);
     assert.match(script.headers.get('content-type')!, /javascript/);

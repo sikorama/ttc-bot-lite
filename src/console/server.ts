@@ -50,6 +50,8 @@ const PAGE_FILES: Record<string, { type: string; body: Buffer }> = {
   '/': { type: 'text/html; charset=utf-8', body: pageFile('index.html') },
   '/app.js': { type: SCRIPT_TYPE, body: pageFile('app.js') },
   '/alerts.js': { type: SCRIPT_TYPE, body: pageFile('alerts.js') },
+  '/page.js': { type: SCRIPT_TYPE, body: pageFile('page.js') },
+  '/soundPanel.js': { type: SCRIPT_TYPE, body: pageFile('soundPanel.js') },
   '/sounds.js': { type: SCRIPT_TYPE, body: pageFile('sounds.js') },
   '/style.css': { type: 'text/css; charset=utf-8', body: pageFile('style.css') },
 };

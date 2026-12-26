@@ -1,8 +1,9 @@
 // The console page. Everything that comes from the chat or from Twitch is set as text
 // (textContent, value), never as HTML.
 
-import { ALERT_TYPES, createAlerts } from './alerts.js';
-import { createSounds } from './sounds.js';
+import { createAlerts } from './alerts.js';
+import { byId, el, recall, remember } from './page.js';
+import { isSoundOn, ring } from './soundPanel.js';
 
 const MAX_LENGTH = 200;
 const STATUS_LABELS = { answered: 'répondu', ignored: 'ignoré', unanswered: 'sans réponse' };
@@ -12,26 +13,6 @@ const FAILURES = {
   refused: 'Le bot ne connaît pas la console : il faut le mettre à jour',
   unreachable: 'Bot injoignable : vérifie le tunnel SSH',
 };
-
-const byId = (id) => document.getElementById(id);
-
-/** Creates an element with properties and children. */
-function el(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-}
-
-/** What this browser remembers under a key. */
-function recall(key, byDefault) {
-  try {
-    return JSON.parse(localStorage.getItem(key)) ?? byDefault;
-  } catch {
-    return byDefault;
-  }
-}
-
-const remember = (key, value) => localStorage.setItem(key, JSON.stringify(value));
 
 /** Difference between the bot's clock and this machine's, in ms. */
 let clockOffset = 0;
@@ -426,74 +407,7 @@ function showCountdowns() {
 }
 setInterval(showCountdowns, 1000);
 
-const SOUND_KEY = 'sound';
-const SOUND_LABELS = {
-  interpellation: 'Interpellation en attente',
-  owner: 'Message pour toi',
-  raider: 'Fiche de raideur prête',
-  outage: 'Bot injoignable',
-};
-
-/** Sounds are off until the owner turns them on; `off` holds the types they switched off. */
-const soundSettings = { on: false, volume: 50, off: [], ...recall(SOUND_KEY, {}) };
-const sounds = createSounds(showSound);
-const alerts = createAlerts((type) => soundSettings.on && !soundSettings.off.includes(type));
-
-const isSoundBlocked = () => soundSettings.on && !sounds.isRunning();
-
-/** Plays the sound decided for an event, if any. */
-function ring(type) {
-  if (type) sounds.play(type, soundSettings.volume / 100);
-}
-
-/** Lets the owner hear a type of sound; only during a click, for the browser to allow it. */
-async function sample(type) {
-  await sounds.start();
-  ring(type);
-}
-
-function changeSound(changes) {
-  remember(SOUND_KEY, Object.assign(soundSettings, changes));
-  showSound();
-}
-
-function turnSound(on) {
-  changeSound({ on });
-  if (on) sample('interpellation');
-}
-
-function showSound() {
-  const button = byId('sound');
-  button.textContent = isSoundBlocked() ? 'Son bloqué par le navigateur : clique' : soundSettings.on ? 'Son activé' : 'Son coupé';
-  button.classList.toggle('bad', isSoundBlocked());
-  byId('sound-on').checked = soundSettings.on;
-}
-
-function soundTypeRow(type) {
-  const tick = el('input', { type: 'checkbox', checked: !soundSettings.off.includes(type) });
-  tick.addEventListener('change', () => {
-    const off = soundSettings.off.filter((t) => t !== type);
-    changeSound({ off: tick.checked ? off : [...off, type] });
-  });
-  const listen = el('button', { type: 'button', textContent: 'Écouter' });
-  listen.setAttribute('aria-label', `Écouter : ${SOUND_LABELS[type]}`);
-  listen.addEventListener('click', () => sample(type));
-  return el('div', { className: 'sound-type' }, el('label', {}, tick, ` ${SOUND_LABELS[type]}`), listen);
-}
-
-byId('sound-types').append(...ALERT_TYPES.map(soundTypeRow));
-byId('sound-volume').value = soundSettings.volume;
-byId('sound-volume').addEventListener('input', (event) => changeSound({ volume: Number(event.target.value) }));
-byId('sound-on').addEventListener('change', (event) => turnSound(event.target.checked));
-// While the browser blocks the sounds, a click on the button only unblocks them, as one anywhere does.
-byId('sound').addEventListener('click', () => {
-  if (!isSoundBlocked()) turnSound(!soundSettings.on);
-});
-document.addEventListener('click', () => {
-  if (isSoundBlocked()) sounds.start();
-});
-if (soundSettings.on) sounds.start();
-showSound();
+const alerts = createAlerts(isSoundOn);
 
 /** Time for the alerts: unlike Date.now(), it does not jump when the clock is set. */
 const elapsed = () => performance.now();
