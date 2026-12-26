@@ -19,6 +19,12 @@ export function liveVideoIds(html: string): string[] {
   return [...new Set([...html.matchAll(/"contentId":"([\w-]{11})"/g)].map((m) => m[1]!))];
 }
 
+/** Whether the channel has more lives than its /streams page gives: the list then ends with a continuation. */
+function hasMoreLives(html: string): boolean {
+  // The panels of the page hold one too, but as their first item.
+  return /\},\{"continuationItemRenderer":/.test(html);
+}
+
 /** Start and end (null while on air) of a live, from its page; null when the page does not give them. */
 export function liveTimes(html: string): { start: number; end: number | null } | null {
   const time = (name: string) => {
@@ -235,7 +241,8 @@ export function youtubeReplays(options: { channelId: string; log(message: string
 
   return {
     async livesDuring(from, to) {
-      const ids = liveVideoIds(await getPage(`/channel/${options.channelId}/streams`));
+      const channelPage = await getPage(`/channel/${options.channelId}/streams`);
+      const ids = liveVideoIds(channelPage);
       if (ids.length === 0) throw new Error('YouTube: no live on the page of the channel');
       const lives: YoutubeLive[] = [];
       for (const videoId of ids) {
@@ -252,7 +259,8 @@ export function youtubeReplays(options: { channelId: string; log(message: string
           lives.push({ videoId, supports: null });
         }
       }
-      // The page lists the last lives only: an older stream may have lives beyond it.
+      // Older lives may be unlisted: a whole list with none before the stream is complete all the same.
+      if (!hasMoreLives(channelPage)) return lives;
       throw new Error('YouTube: the stream is too old for the page of the channel');
     },
   };

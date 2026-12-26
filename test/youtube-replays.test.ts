@@ -1,6 +1,6 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { liveTimes, liveVideoIds, readReplayPage, replayAccess } from '../src/adapters/youtubeReplays.ts';
+import { liveTimes, liveVideoIds, readReplayPage, replayAccess, youtubeReplays } from '../src/adapters/youtubeReplays.ts';
 
 const LIVE_START = Date.parse('2026-01-05T20:00:00Z');
 
@@ -126,4 +126,46 @@ test('a page gives the next one, the view of all messages, and the kinds of item
   assert.deepEqual(readReplayPage(answer, LIVE_START), { supports: [], next: 'next', allMessages: 'all', unknown: ['liveChatNovelRenderer'] });
   assert.equal(readReplayPage(page([]), LIVE_START)!.next, null);
   assert.equal(readReplayPage({ responseContext: {} }, LIVE_START), null);
+});
+
+/** YouTube with these lives on the page of the channel, whose chats hold one new member each. */
+function fakeYoutube(t: TestContext, lives: { id: string; start: string; end: string }[], afterLives = '') {
+  const tiles = lives.map(({ id }) => `{"richItemRenderer":{"contentId":"${id}"}}`).join(',');
+  // The panels of the page always hold a continuation of their own.
+  const panel = '"itemSectionRenderer":{"contents":[{"continuationItemRenderer":{}}]}';
+  t.mock.method(globalThis, 'fetch', async (input: string | URL | Request) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith('/streams')) return new Response(`"richGridRenderer":{"contents":[${tiles}${afterLives}]},${panel}`);
+    if (url.pathname === '/watch') {
+      const { start, end } = lives.find((l) => l.id === url.searchParams.get('v'))!;
+      return new Response(
+        `"INNERTUBE_CLIENT_VERSION":"2.2026","startTimestamp":"${start}","endTimestamp":"${end}",` +
+          '"liveChatRenderer":{"continuations":[{"reloadContinuationData":{"continuation":"first"}}]',
+      );
+    }
+    const allMessages = { continuation: { reloadContinuationData: { continuation: 'all' } } };
+    const header = {
+      liveChatHeaderRenderer: { viewSelector: { sortFilterSubMenuRenderer: { subMenuItems: [allMessages] } } },
+    };
+    return Response.json(page([{ liveChatMembershipItemRenderer: author }], { header }));
+  });
+  return youtubeReplays({ channelId: 'UCchannel', log: () => {} });
+}
+
+const FROM = Date.parse('2026-01-05T20:00:00Z');
+const TO = Date.parse('2026-01-05T22:00:00Z');
+const during = { id: 'aaaaaaaaaa1', start: '2026-01-05T20:05:00Z', end: '2026-01-05T22:01:00Z' };
+
+test('the lives of a stream are read when the channel lists none older', async (t) => {
+  const youtube = fakeYoutube(t, [during]);
+
+  assert.deepEqual(await youtube.livesDuring(FROM, TO), [
+    { videoId: 'aaaaaaaaaa1', supports: [{ ...base, type: 'member' }] },
+  ]);
+});
+
+test('a stream reaching past the lives given by a cut list is refused', async (t) => {
+  const youtube = fakeYoutube(t, [during], ',{"continuationItemRenderer":{}}');
+
+  await assert.rejects(youtube.livesDuring(FROM, TO), /too old/);
 });
