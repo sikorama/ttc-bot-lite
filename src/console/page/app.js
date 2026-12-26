@@ -343,7 +343,8 @@ function showOwner(owner) {
 
 byId('all-seen').addEventListener('click', () => {
   remember(SEEN_KEY, lastState.owner.messages[0].id);
-  showState(lastState);
+  showOwner(lastState.owner);
+  showTitle(lastState);
 });
 byId('give-login').addEventListener('click', () => {
   byId('settings').open = true;
@@ -384,6 +385,12 @@ function setStatus(text, bad) {
   byId('status').classList.toggle('bad', bad);
 }
 
+/** The title counts what waits for the owner: interpellations and messages not seen. */
+function showTitle({ pending, owner }) {
+  const waiting = pending.length + (owner?.messages.filter(isUnseen).length ?? 0);
+  document.title = `${waiting > 0 ? `(${waiting}) ` : ''}Console TTC Bot`;
+}
+
 function showState(state) {
   lastState = state;
   // The same state comes again when only the proposals have changed: its date is then a past one.
@@ -407,8 +414,7 @@ function showState(state) {
   showOwner(state.owner);
   byId('no-pending').hidden = state.pending.length > 0;
   byId('no-history').hidden = state.history.length > 0;
-  const waiting = state.pending.length + (state.owner?.messages.filter(isUnseen).length ?? 0);
-  document.title = `${waiting > 0 ? `(${waiting}) ` : ''}Console TTC Bot`;
+  showTitle(state);
   showCountdowns();
 }
 

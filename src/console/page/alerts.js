@@ -27,6 +27,8 @@ export function createAlerts(isOn = (_type) => true) {
   let knownRaiders = new Set();
   /** When the last state came; undefined until the first, and once its outage is told. */
   let lastStateAt;
+  /** Date the bot gave to that state: the console sends the same one again when only the proposals have changed. */
+  let lastStateDate;
 
   /** The outage sound if the bot has been out of reach for long enough at `now` (ms), or null. */
   function elapse(now) {
@@ -41,8 +43,9 @@ export function createAlerts(isOn = (_type) => true) {
     /** The sound for an event of the console received at `now` (ms), or null. */
     receive(event, now) {
       if (!event.connected) return elapse(now);
-      lastStateAt = now;
       const { state } = event;
+      if (state.now !== lastStateDate) lastStateAt = now;
+      lastStateDate = state.now;
       const isFirst = pending === undefined;
       const due = new Set();
       if (state.pending.some(({ id }) => !pending?.has(id))) due.add('interpellation');

@@ -70,10 +70,10 @@ function hasRealWord(words: string): boolean {
  * does not count, unless it is a mention.
  */
 function wordsToBot(text: string, botLogin: string, names: string[]): string | undefined {
-  const { mentioned, original, words } = searchNames(text, botLogin, names);
+  const { named, mentioned, words } = searchNames(text, botLogin, names);
+  if (!named) return undefined;
   if (mentioned) return words;
-  if (words === original) return undefined;
-  if (!original.includes(normalizeWords(botLogin)) && !hasRealWord(withoutNames(words, names.map(normalizeWords)))) return undefined;
+  if (!normalizeWords(text).includes(normalizeWords(botLogin)) && !hasRealWord(withoutNames(words, names.map(normalizeWords)))) return undefined;
   return words;
 }
 

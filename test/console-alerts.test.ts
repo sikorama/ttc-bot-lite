@@ -15,13 +15,16 @@ interface Given {
   proposing?: boolean;
 }
 
-/** An event of the console with the bot connected. */
+let synchronizations = 0;
+
+/** An event of the console after a new synchronization with the bot. */
 function state({ pending = [], owner = [], raiders = {}, proposing = true }: Given = {}) {
   const byRaider = (value: (r: { profile: string; proposals?: string }) => string | undefined) =>
     Object.fromEntries(Object.entries(raiders).flatMap(([id, r]) => (value(r) ? [[id, { status: value(r)! }]] : [])));
   return {
     connected: true,
     state: {
+      now: new Date(++synchronizations * SECOND).toISOString(),
       pending: pending.map((id) => ({ id })),
       ...(owner && { owner: { messages: owner.map((id) => ({ id })) } }),
       raiders: Object.keys(raiders).map((raiderId) => ({ raiderId })),
@@ -110,6 +113,16 @@ test('15 seconds without a state give one sound, wherever the failure comes from
   assert.equal(alerts.receive(state(), 60 * SECOND), null, 'no sound when it is back');
   assert.equal(alerts.elapse(74 * SECOND), null);
   assert.equal(alerts.receive(LOST, 75 * SECOND), 'outage', 'another outage');
+});
+
+test('an old state sent again, because proposals have come, does not put off the outage', () => {
+  const alerts = createAlerts();
+  const last = state();
+  alerts.receive(last, 0);
+  assert.equal(alerts.receive(last, 10 * SECOND), null);
+  assert.equal(alerts.elapse(15 * SECOND), 'outage');
+  assert.equal(alerts.receive(last, 16 * SECOND), null);
+  assert.equal(alerts.elapse(40 * SECOND), null, 'still the same outage');
 });
 
 test('a short failure gives no sound', () => {

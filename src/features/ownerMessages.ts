@@ -49,8 +49,7 @@ export function ownerView(ctx: Context): OwnerNames & { messages: OwnerMessage[]
 function onMessage({ viewer, text }: ChatMessage, ctx: Context): void {
   const { login, nicknames } = ownerNames(ctx.db);
   if (login === '' || viewer.login.toLowerCase() === login || parseCommand(text)) return;
-  const { mentioned, original, words } = searchNames(text, login, nicknames);
-  if (!mentioned && words === original) return;
+  if (!searchNames(text, login, nicknames).named) return;
   const messages = recentMessages(ctx);
   // The time makes ids grow across restarts, without storing anything.
   const id = Math.max(ctx.clock.now(), (messages[0]?.id ?? 0) + 1);

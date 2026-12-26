@@ -75,7 +75,7 @@ Texte modèle d'un shoutout, commun à tous les streamers qui n'ont pas de ligne
 _Avoid_ : ligne par défaut, ligne de raid
 
 **Interpellation** :
-Message d'un viewer adressé au bot pendant un stream, parce qu'il le mentionne ou le nomme ; c'est le seul message du chat dont le texte est conservé.
+Message d'un viewer adressé au bot pendant un stream, parce qu'il le mentionne ou le nomme ; c'est le seul message du chat dont le texte est enregistré en base.
 _Avoid_ : mention, question, ping
 
 **Message au propriétaire** :
@@ -99,7 +99,7 @@ Texte modèle d'une réponse, rattaché à un thème.
 _Avoid_ : phrase, template
 
 **Console** :
-Page locale du propriétaire où il voit les interpellations, valide ou écrit les réponses, relit l'historique et présente les raideurs ; le bot fonctionne sans elle.
+Page locale du propriétaire où il voit les interpellations et les messages qui lui sont adressés, valide ou écrit les réponses, relit l'historique et présente les raideurs ; le bot fonctionne sans elle.
 _Avoid_ : interface, dashboard, admin
 
 **Proposition** :

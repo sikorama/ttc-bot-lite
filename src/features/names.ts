@@ -22,11 +22,11 @@ export function withoutNames(words: string, names: string[]): string {
 
 /** Where a text names someone. */
 export interface NameSearch {
+  /** One of the names is there, as a mention or not. */
+  named: boolean;
   /** One of the nicknames is there with an @. */
   mentioned: boolean;
-  /** Normalized words of the text, without these mentions. */
-  original: string;
-  /** The same, without the login and the nicknames. */
+  /** Normalized words of the text, without any of the names. */
   words: string;
 }
 
@@ -39,8 +39,10 @@ export function searchNames(text: string, login: string, nicknames: string[]): N
   const bareNames = nicknames.map((name) => withoutAccents(name.replace(/^@/, '')));
   const unaccented = withoutAccents(text);
   const unmentioned = nicknames.length ? unaccented.replace(new RegExp(`@${wholeName(bareNames)}`, 'giu'), ' ') : unaccented;
-  const original = normalizeWords(unmentioned);
-  return { mentioned: unmentioned !== unaccented, original, words: withoutNames(original, [normalizeWords(login), ...plainNames]) };
+  const mentioned = unmentioned !== unaccented;
+  const unmentionedWords = normalizeWords(unmentioned);
+  const words = withoutNames(unmentionedWords, [normalizeWords(login), ...plainNames]);
+  return { named: mentioned || words !== unmentionedWords, mentioned, words };
 }
 
 /** Nicknames given to a tool, for searchNames; a ToolError when one has no letter or digit. */

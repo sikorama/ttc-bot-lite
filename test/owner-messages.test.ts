@@ -35,7 +35,7 @@ test('a message that mentions the owner is given to the console, with who, when 
 
 test('the owner is recognized by their login without @ and by a nickname, as whole words, whatever the case and accents', async () => {
   const bot = await ownedBot(['Stéphane', 'big boss']);
-  const addressed = ['hello STEPH_S!', 'salut stephane', 'thanks @stéphane', 'ok, Big  Boss?', 'Steph_S'];
+  const addressed = ['hello STEPH_S!', 'salut stephane', 'thanks @stéphane', 'ok, Big  Boss?', 'Steph_S', 'Big boss'];
   for (const text of addressed) await bot.message(alice, text);
   for (const text of ['hello steph', '@steph_s_fan hi', 'stephanes', 'big', 'hi all']) await bot.message(alice, text);
   assert.deepEqual(await texts(bot), addressed.toReversed());
