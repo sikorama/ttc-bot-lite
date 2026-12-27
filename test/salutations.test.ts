@@ -632,10 +632,10 @@ test('Dutch, Polish, Latin American and Monegasque viewers are greeted in their 
 });
 
 /** A bot during a stream with its own salutation delay and share; `dice.value` is what its source of picks gives. */
-async function unhurriedBot(value = 0) {
+async function unhurriedBot(value = 0, replyDelayMs: [number, number] = [0, 0]) {
   const dice = { value };
   const bot = await startTestCore(undefined, {
-    replyDelayMs: [0, 0],
+    replyDelayMs,
     salutationDelayMs: undefined,
     salutationShare: undefined,
     random: () => dice.value,
@@ -738,4 +738,23 @@ test('after a reset of their delay, a viewer is greeted for sure, even one left 
   assert.deepEqual(texts(bot), ['Hello Alice']);
   assert.deepEqual(await reset(), { reset: true });
   assert.deepEqual(await reset(), { reset: false });
+});
+
+test('a reply due at the very moment of the salutation is sent alone', async () => {
+  const bot = await unhurriedBot(0, [20_000, 20_000]);
+  await bot.message(alice, 'hi'); // to be greeted 30 seconds later
+  await bot.clock.advance(10_000);
+  await bot.message(alice, 'thanks @ttcbot');
+  await bot.clock.advance(WAIT);
+
+  assert.equal(texts(bot).length, 1);
+  assert.doesNotMatch(texts(bot)[0]!, /^Hello/);
+});
+
+test('a reset says that nothing kept the viewer from a salutation once the draw against them has expired', async () => {
+  const bot = await unhurriedBot(0.99);
+  await bot.message(alice, 'hi');
+  await bot.clock.advance(8 * HOUR);
+
+  assert.deepEqual(await bot.core.callTool('reset_salutation_delay', { login: 'alice' }), { reset: false });
 });

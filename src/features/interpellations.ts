@@ -18,6 +18,7 @@ import {
 import { nicknamesArg, searchNames, wholeName, withoutNames } from './names.ts';
 import { ownerView } from './ownerMessages.ts';
 import { raiderCards } from './raiders.ts';
+import { randomDelay } from './random.ts';
 import { personalLines, renderLineFor, startSalutationDelay } from './salutations.ts';
 import {
   activeScenario,
@@ -150,8 +151,7 @@ async function onMessage(event: ChatMessage, ctx: Context): Promise<void> {
   const [shortest, longest] = ctx.replyDelayMs;
   const slot = nextSlot(ctx);
   if (slot > now + shortest + longest) return;
-  const delay = shortest + Math.round(Math.random() * (longest - shortest));
-  await replyFromTheme(ctx, id, viewer, theme ?? defaultTheme(ctx), Math.max(now + delay, slot));
+  await replyFromTheme(ctx, id, viewer, theme ?? defaultTheme(ctx), Math.max(now + randomDelay(ctx.replyDelayMs, ctx.random), slot));
 }
 
 /** Refuses a rendered reply that is too long or contains a link. */

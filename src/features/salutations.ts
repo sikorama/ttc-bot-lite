@@ -3,7 +3,7 @@ import type { ChatMessage, ViewerIdentity } from '../core/events.ts';
 import { ToolError, type Context, type Feature } from '../core/feature.ts';
 import { awaitsReply } from './interpellationLog.ts';
 import { localHour } from './localTime.ts';
-import { pickRandom, without, type Random } from './random.ts';
+import { pickRandom, randomDelay, without, type Random } from './random.ts';
 import { scenarioSalutationLines } from './scenarios.ts';
 import { SQL_NOW, sqlString } from './sql.ts';
 import { currentStream } from './streams.ts';
@@ -363,28 +363,32 @@ function hasRaided(db: Database.Database, viewerId: string): boolean {
   return db.prepare('SELECT 1 FROM raids WHERE raider_id = ? LIMIT 1').get(viewerId) !== undefined;
 }
 
-/**
- * Whether the viewer is to be greeted, drawn once: a refusal holds for
- * SALUTATION_DELAY_MS, an acceptance until they are greeted or replied to.
- */
-function isDrawn(ctx: Context, viewerId: string): boolean {
-  const draw = ctx.db.prepare('SELECT greeted, drawn_at FROM salutation_draws WHERE viewer_id = ?').get(viewerId) as
-    | { greeted: number; drawn_at: string }
+/** The draw that still holds for the viewer: a refusal does for SALUTATION_DELAY_MS, an acceptance until their salutation or a reply. */
+function currentDraw(ctx: Context, viewerId: string): 'accepted' | 'refused' | undefined {
+  const draw = ctx.db.prepare('SELECT accepted, drawn_at FROM salutation_draws WHERE viewer_id = ?').get(viewerId) as
+    | { accepted: number; drawn_at: string }
     | undefined;
-  if (draw?.greeted) return true;
-  if (draw && ctx.clock.now() - Date.parse(draw.drawn_at) < SALUTATION_DELAY_MS) return false;
-  const greeted = ctx.random() < ctx.salutationShare;
-  recordDraw(ctx, viewerId, greeted);
-  return greeted;
+  if (!draw) return undefined;
+  if (draw.accepted) return 'accepted';
+  return ctx.clock.now() - Date.parse(draw.drawn_at) < SALUTATION_DELAY_MS ? 'refused' : undefined;
 }
 
-function recordDraw(ctx: Context, viewerId: string, greeted: boolean): void {
+/** Draws whether the viewer gets a salutation, unless a draw still holds; true when accepted. */
+function drawSalutation(ctx: Context, viewerId: string): boolean {
+  const current = currentDraw(ctx, viewerId);
+  if (current) return current === 'accepted';
+  const accepted = ctx.random() < ctx.salutationShare;
+  recordDraw(ctx, viewerId, accepted);
+  return accepted;
+}
+
+function recordDraw(ctx: Context, viewerId: string, accepted: boolean): void {
   ctx.db
     .prepare(
-      `INSERT INTO salutation_draws (viewer_id, greeted, drawn_at) VALUES (?, ?, ?)
-       ON CONFLICT (viewer_id) DO UPDATE SET greeted = excluded.greeted, drawn_at = excluded.drawn_at`,
+      `INSERT INTO salutation_draws (viewer_id, accepted, drawn_at) VALUES (?, ?, ?)
+       ON CONFLICT (viewer_id) DO UPDATE SET accepted = excluded.accepted, drawn_at = excluded.drawn_at`,
     )
-    .run(viewerId, Number(greeted), ctx.nowIso());
+    .run(viewerId, Number(accepted), ctx.nowIso());
 }
 
 /** Sends one salutation and starts the viewer's delay; gives the line sent, if any. */
@@ -397,7 +401,7 @@ async function sendSalutation(viewer: ViewerIdentity, ctx: Context, last: string
 }
 
 /** True when the bot greets: its switch is on, and a stream is live or offline salutations are on. */
-function greetsNow(ctx: Context): boolean {
+function salutationsAllowed(ctx: Context): boolean {
   if (!isSwitchOn(ctx.db, 'salutations')) return false;
   return currentStream(ctx.db) !== undefined || isSwitchOn(ctx.db, 'offline_salutations');
 }
@@ -451,7 +455,7 @@ class SalutationQueue {
           return;
         }
         const viewer = this.#waiting.shift()!;
-        if (!greetsNow(this.#ctx)) continue;
+        if (!salutationsAllowed(this.#ctx)) continue;
         // Replied to while in the queue: that was their salutation, or it will be.
         if (inSalutationDelay(this.#ctx, viewer.id) || awaitsReply(this.#ctx, viewer.id)) continue;
         this.#lastSentAt = clock.now();
@@ -474,13 +478,12 @@ function queueOf(ctx: Context): SalutationQueue {
 }
 
 async function onMessage(event: ChatMessage, ctx: Context): Promise<void> {
-  if (!greetsNow(ctx)) return;
+  if (!salutationsAllowed(ctx)) return;
   const queue = queueOf(ctx);
   if (queue.has(event.viewer.id)) return;
   if (inSalutationDelay(ctx, event.viewer.id) || awaitsReply(ctx, event.viewer.id)) return;
-  if (!hasRaided(ctx.db, event.viewer.id) && !isDrawn(ctx, event.viewer.id)) return;
-  const [shortest, longest] = ctx.salutationDelayMs;
-  await queue.schedule(event.viewer, shortest + Math.round(ctx.random() * (longest - shortest)));
+  if (!hasRaided(ctx.db, event.viewer.id) && !drawSalutation(ctx, event.viewer.id)) return;
+  await queue.schedule(event.viewer, randomDelay(ctx.salutationDelayMs, ctx.random));
 }
 
 function lineOwner(args: Record<string, unknown>): { login: string | null; language: string | null } {
@@ -556,7 +559,7 @@ export const salutations: Feature = {
       id: 'salutations-003',
       sql: `CREATE TABLE salutation_draws (
         viewer_id TEXT PRIMARY KEY,
-        greeted INTEGER NOT NULL,
+        accepted INTEGER NOT NULL,
         drawn_at TEXT NOT NULL
       );`,
     },
@@ -571,10 +574,10 @@ export const salutations: Feature = {
       },
       run(args, ctx) {
         const viewerId = knownViewerId(ctx, args.login);
-        const refused = ctx.db.prepare('SELECT 1 FROM salutation_draws WHERE viewer_id = ? AND greeted = 0').get(viewerId);
-        const { changes } = ctx.db.prepare('DELETE FROM last_salutations WHERE viewer_id = ?').run(viewerId);
+        const reset = inSalutationDelay(ctx, viewerId) || currentDraw(ctx, viewerId) === 'refused';
+        ctx.db.prepare('DELETE FROM last_salutations WHERE viewer_id = ?').run(viewerId);
         recordDraw(ctx, viewerId, true);
-        return { reset: changes > 0 || refused !== undefined };
+        return { reset };
       },
     },
     list_salutation_lines: {

@@ -6,6 +6,11 @@ export function pickRandom<T>(items: readonly T[], random: Random = Math.random)
   return items[Math.floor(random() * items.length)];
 }
 
+/** A wait at random between the two bounds, in ms. */
+export function randomDelay([shortest, longest]: [number, number], random: Random): number {
+  return shortest + Math.round(random() * (longest - shortest));
+}
+
 /** The lines without the last one sent, unless there is no other. */
 export function without(lines: string[], last: string | undefined): string[] {
   const others = lines.filter((text) => text !== last);

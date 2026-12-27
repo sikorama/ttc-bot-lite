@@ -24,7 +24,7 @@ export interface CoreDeps {
   salutationDelayMs?: [number, number] | undefined;
   /** Share of the viewers who are greeted, from 0 to 1; one in two by default. */
   salutationShare?: number | undefined;
-  /** Source of the picks among salutations and shoutouts; Math.random by default. */
+  /** Source of random draws: salutation and shoutout lines, waits, who gets a salutation; Math.random by default. */
   random?: () => number;
   features?: Feature[];
 }

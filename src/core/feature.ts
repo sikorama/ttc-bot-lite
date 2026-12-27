@@ -22,7 +22,7 @@ export interface Context {
   salutationDelayMs: [number, number];
   /** Share of the viewers who are greeted, from 0 to 1. */
   salutationShare: number;
-  /** Source of the picks among salutations and shoutouts, a number in [0, 1). */
+  /** Source of random draws: salutation and shoutout lines, waits, who gets a salutation, a number in [0, 1). */
   random: () => number;
   /** Dispatches a domain event to every feature, in feature order. */
   emit(event: BotEvent): Promise<void>;

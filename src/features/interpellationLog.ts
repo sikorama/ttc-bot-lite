@@ -169,7 +169,7 @@ export function purgeInterpellations(ctx: Context): void {
 export function awaitsReply(ctx: Context, viewerId: string): boolean {
   return (
     ctx.db
-      .prepare("SELECT 1 FROM interpellations WHERE viewer_id = ? AND (status = 'pending' OR replied_at > ?)")
+      .prepare("SELECT 1 FROM interpellations WHERE viewer_id = ? AND (status = 'pending' OR replied_at >= ?)")
       .get(viewerId, ctx.nowIso()) !== undefined
   );
 }
