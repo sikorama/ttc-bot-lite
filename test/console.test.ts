@@ -278,3 +278,18 @@ test('every script of the page is served', async (t) => {
     assert.match(script.headers.get('content-type')!, /javascript/);
   }
 });
+
+test('the owner sets the weights of the fillings; another site cannot', async (t) => {
+  const { bot, url } = await openConsole(t);
+
+  assert.equal((await post(url, '/api/food-weights', { weights: { cheese: 6 } })).status, 200);
+  assert.equal((await post(url, '/api/food-weights', { weights: { cheese: 0 } }, { Origin: 'https://example.com' })).status, 403);
+  assert.deepEqual(bot.calls, [{ name: 'set_food_weights', args: { weights: { cheese: 6 } } }]);
+
+  bot.answer = () => {
+    throw new BotRefusal('At least one filling must have a weight above 0, for #food.');
+  };
+  const refused = await post(url, '/api/food-weights', { weights: { cheese: 0 } });
+  assert.equal(refused.status, 422);
+  assert.match(((await refused.json()) as { error: string }).error, /At least one/);
+});

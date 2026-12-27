@@ -1,7 +1,9 @@
 import type Database from 'better-sqlite3';
 import type { ChatMessage, ViewerIdentity } from '../core/events.ts';
 import { ToolError, type Context, type Feature } from '../core/feature.ts';
+import { containsLink } from './chatLine.ts';
 import { parseCommand } from './commands.ts';
+import { foodWeights } from './fillings.ts';
 import {
   claimReply,
   closeAllPending,
@@ -107,7 +109,7 @@ async function replyFromTheme(ctx: Context, id: number, viewer: ViewerIdentity, 
   if (clock.now() - lastBotReplyAt(db, viewer.id) < VIEWER_REPLY_DELAY_MS) return;
   const line = takeReplyLine(ctx, theme);
   if (line === undefined) return;
-  const text = renderLineFor(viewer, line);
+  const text = renderLineFor(ctx, viewer, line);
   if (!claimReply(db, id, { text, by: 'bot', sendAt })) return;
 
   const wait = sendAt - clock.now();
@@ -131,7 +133,7 @@ async function onMessage(event: ChatMessage, ctx: Context): Promise<void> {
   if (words === undefined) return;
 
   const { viewer, text } = event;
-  const theme = recognizedTheme(ctx, words);
+  const theme = recognizedTheme(ctx, { text, words });
   const waits = !theme && isConsoleOpen(ctx) && isSwitchOn(ctx.db, 'replies');
   const id = recordInterpellation(ctx, {
     streamId: stream.id,
@@ -157,7 +159,7 @@ async function onMessage(event: ChatMessage, ctx: Context): Promise<void> {
 /** Refuses a rendered reply that is too long or contains a link. */
 function checkReply(text: string): void {
   if (text.length > REPLY_MAX_LENGTH) throw new ToolError(`The reply must be at most ${REPLY_MAX_LENGTH} characters long.`);
-  if (/:\/\/|\d+(\.\d+){3}|[\p{L}\p{N}-]\.\p{L}{2,}/u.test(text)) throw new ToolError('The reply must not contain a link.');
+  if (containsLink(text)) throw new ToolError('The reply must not contain a link.');
 }
 
 /** The names of a viewer in a text, as a mention or not. */
@@ -228,8 +230,8 @@ export const interpellations: Feature = {
       async run(args, ctx) {
         const interpellation = interpellationById(ctx.db, args.id);
         const theme = args.keep_in_theme_id === undefined ? undefined : themeById(ctx.db, args.keep_in_theme_id);
-        const typed = replyLineText(args.text);
-        const text = renderLineFor(interpellation, typed);
+        const typed = replyLineText(ctx.db, args.text);
+        const text = renderLineFor(ctx, interpellation, typed);
         checkReply(text);
         const named = namesOf(interpellation).test(text);
         const reply = named ? text : `@${interpellation.displayName} ${text}`;
@@ -290,6 +292,7 @@ export const interpellations: Feature = {
           history: all.filter((i) => i.status !== 'pending'),
           raiders: raiderCards(db),
           owner: ownerView(ctx),
+          fillings: foodWeights(db),
         };
       },
     },

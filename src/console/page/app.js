@@ -2,6 +2,7 @@
 // (textContent, value), never as HTML.
 
 import { createAlerts } from './alerts.js';
+import { createFoodPanel } from './foodPanel.js';
 import { byId, el, recall, remember } from './page.js';
 import { isSoundOn, ring } from './soundPanel.js';
 
@@ -338,6 +339,8 @@ byId('owner-settings').addEventListener('submit', async (event) => {
   if (await act(event.currentTarget, '/api/owner', { login: byId('owner-login').value, nicknames })) isEditingNames = false;
 });
 
+const showFood = createFoodPanel((weights) => act(byId('food-settings'), '/api/food-weights', { weights }));
+
 const interpellationKey = ({ id, status, toReview, reply }) => JSON.stringify([id, status, toReview, reply]);
 
 /**
@@ -393,6 +396,7 @@ function showState(state) {
   showCards(byId('history'), state.history, interpellationKey, historyCard);
   showRaiders(state.raiders);
   showOwner(state.owner);
+  showFood(state.fillings);
   byId('no-pending').hidden = state.pending.length > 0;
   byId('no-history').hidden = state.history.length > 0;
   showTitle(state);

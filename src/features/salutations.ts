@@ -1,9 +1,10 @@
 import type Database from 'better-sqlite3';
 import type { ChatMessage, ViewerIdentity } from '../core/events.ts';
 import { ToolError, type Context, type Feature } from '../core/feature.ts';
+import { checkVariables, fillVariables } from './fillings.ts';
 import { awaitsReply } from './interpellationLog.ts';
 import { localHour } from './localTime.ts';
-import { pickRandom, randomDelay, without, type Random } from './random.ts';
+import { pickRandom, randomDelay, without } from './random.ts';
 import { scenarioSalutationLines } from './scenarios.ts';
 import { SQL_NOW, sqlString } from './sql.ts';
 import { currentStream } from './streams.ts';
@@ -300,25 +301,27 @@ export const FOLLOW_PHRASES = [
  * follow phrase (the same pick for every occurrence in the line); #twitch,
  * the link to the channel, is passed in `extra` (see channelLink). `extra`
  * maps further variables, written without '#' (e.g. { twitch: url }), to
- * their value; they are replaced first.
+ * their value; they are replaced first. The variables of the fillings
+ * (#cheese, #some_food…) are replaced last, each by its own draw.
  */
 export function renderLine(
+  ctx: Context,
   text: string,
   displayName: string,
   extra: Record<string, string> = {},
-  random: Random = Math.random,
 ): string {
   let out = text;
   for (const [name, value] of Object.entries(extra)) {
     out = out.replace(new RegExp(`#${name}`, 'gi'), () => value);
   }
-  const icon = pickRandom(EMOTICONS, random) ?? '';
-  const follow = pickRandom(FOLLOW_PHRASES, random) ?? '';
-  return out
+  const icon = pickRandom(EMOTICONS) ?? '';
+  const follow = pickRandom(FOLLOW_PHRASES) ?? '';
+  const line = out
     .replace(/#(at)?name/gi, (_, at) => (at ? `@${displayName}` : displayName))
     .replace(/#icon/gi, () => icon)
     .replace(/#follow/gi, () => follow)
     .trim();
+  return fillVariables(ctx, line);
 }
 
 /** Value of #twitch: the link to a channel, with a space so that the chat does not glue punctuation to it. */
@@ -333,8 +336,8 @@ function inSalutationDelay(ctx: Context, viewerId: string): boolean {
 }
 
 /** Renders a line for the viewer it is addressed to. */
-export function renderLineFor(viewer: Pick<ViewerIdentity, 'login' | 'displayName'>, text: string): string {
-  return renderLine(text, viewer.displayName, { twitch: channelLink(viewer.login) });
+export function renderLineFor(ctx: Context, viewer: Pick<ViewerIdentity, 'login' | 'displayName'>, text: string): string {
+  return renderLine(ctx, text, viewer.displayName, { twitch: channelLink(viewer.login) });
 }
 
 function lastSalutationAt(db: Database.Database, viewerId: string): number | undefined {
@@ -395,7 +398,7 @@ function recordDraw(ctx: Context, viewerId: string, accepted: boolean): void {
 async function sendSalutation(viewer: ViewerIdentity, ctx: Context, last: string | undefined): Promise<string | undefined> {
   const line = salutationLine(ctx, viewer, last);
   if (line === undefined) return undefined;
-  await ctx.chat.say(renderLineFor(viewer, line));
+  await ctx.chat.say(renderLineFor(ctx, viewer, line));
   startSalutationDelay(ctx, viewer.id);
   return line;
 }
@@ -597,7 +600,7 @@ export const salutations: Feature = {
     add_salutation_line: {
       description:
         'Adds a salutation line, personal (login) or of a language (language). Variables replaced at send ' +
-        'time: #name (display name of the viewer, without @), #atname (mention of the viewer, @Name), #icon (random emoticon), #follow (random follow phrase), #twitch (link to the channel of the viewer, or of the streamer in a shoutout). ' +
+        'time: #name (display name of the viewer, without @), #atname (mention of the viewer, @Name), #icon (random emoticon), #follow (random follow phrase), #twitch (link to the channel of the viewer, or of the streamer in a shoutout), and those of the fillings, such as #cheese or #some_food (see list_fillings). ' +
         'A shoutout only uses the personal lines of the streamer that have #twitch.',
       inputSchema: {
         type: 'object',
@@ -626,6 +629,7 @@ export const salutations: Feature = {
           throw new ToolError('text must be a non-empty string.');
         }
         const text = args.text.trim();
+        checkVariables(ctx.db, text);
         const hours = hourRange(args, owner.login);
         const { lastInsertRowid } = ctx.db
           .prepare(

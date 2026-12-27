@@ -197,3 +197,30 @@ test('« base » cannot be activated or deleted, nor the default and salutations
     await assert.rejects(call(bot, name, args), { name: 'Error' }, `${name} ${JSON.stringify(args)}`);
   }
 });
+
+test('an emoji can be a keyword, alone, stuck to a word or to another emoji', async () => {
+  for (const text of ['🧀 @ttcbot', '@ttcbot yum🧀!', '@ttcbot 🍕🧀🍷', '@ttcbot 🧀\u{FE0F}']) {
+    const bot = await liveBot();
+    const { id } = (await call(bot, 'save_theme', { scenario: 'base', name: 'fromage', keywords: ['cheese', '🧀'] })) as { id: number };
+    await call(bot, 'add_reply_line', { theme_id: id, text: 'Cheese, #name!' });
+
+    await bot.message(alice, text);
+
+    assert.deepEqual(texts(bot), ['Cheese, Alice!'], text);
+  }
+});
+
+test('an emoji keyword does not turn a nickname with a smiley into an interpellation', async () => {
+  const bot = await liveBot();
+  await call(bot, 'save_theme', { scenario: 'base', name: 'fromage', keywords: ['🧀'] });
+
+  await bot.message(alice, 'ttc bot 🧀');
+
+  assert.deepEqual(await call(bot, 'list_interpellations'), []);
+});
+
+test('a keyword still needs a letter, a digit or an emoji', async () => {
+  const bot = await liveBot();
+
+  await assert.rejects(call(bot, 'save_theme', { scenario: 'base', name: 'x', keywords: ['?!'] }), /keywords/);
+});

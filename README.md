@@ -62,6 +62,14 @@ Sous les interpellations, une fiche par raideur sans ligne de salutation personn
 
 Les sons, coupés au départ, s'activent par le bouton de l'en-tête ou dans « Réglages », avec le volume et une case par type : interpellation en attente, message au propriétaire, fiche de raideur prête, bot injoignable depuis 15 secondes. Le navigateur retient ces réglages et le dernier message vu. Après un rechargement de la page, il peut bloquer le son jusqu'au premier clic ; le bouton de l'en-tête le dit.
 
+« Nourriture », dans « Réglages », dose ce que `#food` donne dans les phrases du bot : un curseur de 0 (jamais) à 10 par garniture, avec le pourcentage obtenu. Le bot garde ce réglage.
+
+## Varier les phrases du bot
+
+Une ligne (salutation, réponse, shoutout) peut contenir les variables d'une garniture, remplacées à l'envoi par un élément tiré au hasard, jamais deux fois de suite le même : `#cheese` donne son nom (« Comté »), `#some_cheese` sa portion (« a slice of Comté »). De même pour `#fruit` et `#cookie` ; `#food` et `#some_food` tirent d'abord la garniture. Le bot refuse une ligne dont une variable n'existe pas.
+
+Les garnitures se gèrent par le MCP : `list_fillings`, `save_filling` (en créer une donne aussitôt ses deux variables), `add_filling_item`, `delete_filling_item`, `delete_filling`, `set_food_weights`.
+
 ## Importer les villes (géocodage de `!from`)
 
 `!from` cherche la localisation dans une table de villes, à remplir une fois (puis à chaque nouvelle version du fichier) depuis la base *World Cities Database – Basic* de simplemaps. Le fichier se télécharge à la main sur <https://simplemaps.com/data/world-cities>, et se range dans `cities/` (non versionné) :

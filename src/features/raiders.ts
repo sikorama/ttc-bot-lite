@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import { ToolError, type Feature } from '../core/feature.ts';
+import { checkVariables } from './fillings.ts';
 import { hasLink, raiderLineProblem } from './raiderLines.ts';
 import { addPersonalLine, personalLines } from './salutations.ts';
 import { normalizeLogin } from './viewers.ts';
@@ -34,13 +35,14 @@ function lastRaid(db: Database.Database, raiderId: unknown): RaiderCard {
 }
 
 /** The lines to save, each once; a ToolError when one of them cannot be. */
-function checkedLines(value: unknown): string[] {
+function checkedLines(db: Database.Database, value: unknown): string[] {
   if (!Array.isArray(value) || value.length === 0) throw new ToolError('lines must be a list of one line or more.');
   const lines = value.map((line: unknown) => {
     if (typeof line !== 'string') throw new ToolError('A line must be a string.');
     const text = line.trim();
     const problem = raiderLineProblem(text);
     if (problem) throw new ToolError(problem);
+    checkVariables(db, text);
     return text;
   });
   return [...new Set(lines)];
@@ -83,7 +85,7 @@ export const raiders: Feature = {
       },
       run(args, ctx) {
         const { login } = lastRaid(ctx.db, args.raider_id);
-        const lines = checkedLines(args.lines);
+        const lines = checkedLines(ctx.db, args.lines);
         ctx.db.transaction(() => {
           for (const text of lines) addPersonalLine(ctx, login, text);
         })();

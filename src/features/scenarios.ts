@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import { ToolError, type Context, type Feature } from '../core/feature.ts';
 import { chatLineProblem } from './chatLine.ts';
+import { checkVariables } from './fillings.ts';
 import { pickRandom } from './random.ts';
 import { SQL_NOW, sqlString } from './sql.ts';
 
@@ -130,6 +131,18 @@ export function normalizeWords(text: string): string {
   return ` ${words} `;
 }
 
+/** A text without the variation selectors, which only change how an emoji is drawn. */
+function plainEmojis(text: string): string {
+  return text.replace(/[\u{FE0E}\u{FE0F}]/gu, '');
+}
+
+/** What to look for in a message for a keyword: normalized words, or emojis when it has no word; undefined when it has neither. */
+function keywordSought(keyword: string): { words: string } | { emojis: string } | undefined {
+  const words = normalizeWords(keyword);
+  if (words.trim() !== '') return { words };
+  return /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(keyword) ? { emojis: plainEmojis(keyword).trim() } : undefined;
+}
+
 export interface Theme {
   id: number;
   name: string;
@@ -178,19 +191,34 @@ function activeScenarios(ctx: Context): string[] {
   return temporary === undefined ? [BASE_SCENARIO] : [temporary, BASE_SCENARIO];
 }
 
-function keywordCount(theme: Theme, words: string): number {
-  return new Set(theme.keywords.map(normalizeWords).filter((k) => words.includes(k))).size;
+/** A message in which to recognize a theme. */
+interface Message {
+  /** As typed, for the emojis. */
+  text: string;
+  /** Its normalized words, without the bot's names. */
+  words: string;
+}
+
+function keywordCount(theme: Theme, { text, words }: Message): number {
+  const emojis = plainEmojis(text);
+  const found = theme.keywords.flatMap((keyword) => {
+    const sought = keywordSought(keyword);
+    if (!sought) return [];
+    if ('words' in sought) return words.includes(sought.words) ? [sought.words] : [];
+    return emojis.includes(sought.emojis) ? [sought.emojis] : [];
+  });
+  return new Set(found).size;
 }
 
 /**
- * The theme recognized in the normalized `words`: in the first active scenario
+ * The theme recognized in a message: in the first active scenario
  * that has one, the theme with the most keywords; the first created wins a tie.
  */
-export function recognizedTheme(ctx: Context, words: string): Theme | undefined {
+export function recognizedTheme(ctx: Context, message: Message): Theme | undefined {
   for (const scenario of activeScenarios(ctx)) {
     let best: { theme: Theme; count: number } | undefined;
     for (const theme of usableThemes(ctx.db, scenario)) {
-      const count = keywordCount(theme, words);
+      const count = keywordCount(theme, message);
       if (count > (best?.count ?? 0)) best = { theme, count };
     }
     if (best) return best.theme;
@@ -242,20 +270,21 @@ export function takeReplyLine(ctx: Context, theme: Theme): string | undefined {
 
 /**
  * The text of a line, trimmed; a ToolError when it is empty, on several lines,
- * or could be read as a chat command (see chatLineProblem).
+ * could be read as a chat command (see chatLineProblem), or has an unknown variable.
  */
-export function replyLineText(value: unknown): string {
+export function replyLineText(db: Database.Database, value: unknown): string {
   const text = typeof value === 'string' ? value.trim() : '';
   if (text === '') throw new ToolError('text must be a non-empty string.');
   const problem = chatLineProblem(text);
   if (problem) throw new ToolError(`text ${problem}`);
+  checkVariables(db, text);
   return text;
 }
 
 /** Adds a line to a theme; a ToolError when the theme is unknown or the text refused (see replyLineText). */
 export function addReplyLine(ctx: Context, themeId: unknown, value: unknown): ReplyLine {
   themeById(ctx.db, themeId);
-  const text = replyLineText(value);
+  const text = replyLineText(ctx.db, value);
   const { lastInsertRowid } = ctx.db
     .prepare('INSERT INTO reply_lines (theme_id, text, added_at) VALUES (?, ?, ?)')
     .run(themeId, text, ctx.nowIso());
@@ -340,8 +369,8 @@ function keywordsArg(keywords: unknown): string[] {
   const valid =
     Array.isArray(keywords) &&
     keywords.length > 0 &&
-    keywords.every((k): k is string => typeof k === 'string' && normalizeWords(k).trim() !== '');
-  if (!valid) throw new ToolError('keywords must be a non-empty list of words or phrases.');
+    keywords.every((k): k is string => typeof k === 'string' && keywordSought(k) !== undefined);
+  if (!valid) throw new ToolError('keywords must be a non-empty list of words, phrases or emojis.');
   return keywords.map((k) => k.trim());
 }
 
@@ -456,7 +485,7 @@ export const scenarios: Feature = {
     save_theme: {
       description:
         'Creates a theme in a scenario, or replaces the keywords of an existing one (its lines are kept). A keyword is ' +
-        'a word or a phrase, matched as whole words, without case or accents.',
+        'a word or a phrase, matched as whole words, without case or accents, or an emoji, matched anywhere.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -494,7 +523,7 @@ export const scenarios: Feature = {
     add_reply_line: {
       description:
         'Adds a line to a theme, by the theme id (see list_scenarios). Same variables as salutation lines: #name, ' +
-        '#atname, #icon, #follow, #twitch.',
+        '#atname, #icon, #follow, #twitch, and those of the fillings (see list_fillings).',
       inputSchema: {
         type: 'object',
         properties: { theme_id: { type: 'integer' }, text: { type: 'string' } },
