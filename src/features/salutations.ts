@@ -355,6 +355,36 @@ export function startSalutationDelay(ctx: Context, viewerId: string): void {
        ON CONFLICT (viewer_id) DO UPDATE SET sent_at = excluded.sent_at`,
     )
     .run(viewerId, ctx.nowIso());
+  ctx.db.prepare('DELETE FROM salutation_draws WHERE viewer_id = ?').run(viewerId);
+}
+
+/** True if the viewer has ever raided the channel: they are always greeted. */
+function hasRaided(db: Database.Database, viewerId: string): boolean {
+  return db.prepare('SELECT 1 FROM raids WHERE raider_id = ? LIMIT 1').get(viewerId) !== undefined;
+}
+
+/**
+ * Whether the viewer is to be greeted, drawn once: a refusal holds for
+ * SALUTATION_DELAY_MS, an acceptance until they are greeted or replied to.
+ */
+function isDrawn(ctx: Context, viewerId: string): boolean {
+  const draw = ctx.db.prepare('SELECT greeted, drawn_at FROM salutation_draws WHERE viewer_id = ?').get(viewerId) as
+    | { greeted: number; drawn_at: string }
+    | undefined;
+  if (draw?.greeted) return true;
+  if (draw && ctx.clock.now() - Date.parse(draw.drawn_at) < SALUTATION_DELAY_MS) return false;
+  const greeted = ctx.random() < ctx.salutationShare;
+  recordDraw(ctx, viewerId, greeted);
+  return greeted;
+}
+
+function recordDraw(ctx: Context, viewerId: string, greeted: boolean): void {
+  ctx.db
+    .prepare(
+      `INSERT INTO salutation_draws (viewer_id, greeted, drawn_at) VALUES (?, ?, ?)
+       ON CONFLICT (viewer_id) DO UPDATE SET greeted = excluded.greeted, drawn_at = excluded.drawn_at`,
+    )
+    .run(viewerId, Number(greeted), ctx.nowIso());
 }
 
 /** Sends one salutation and starts the viewer's delay; gives the line sent, if any. */
@@ -366,9 +396,17 @@ async function sendSalutation(viewer: ViewerIdentity, ctx: Context, last: string
   return line;
 }
 
+/** True when the bot greets: its switch is on, and a stream is live or offline salutations are on. */
+function greetsNow(ctx: Context): boolean {
+  if (!isSwitchOn(ctx.db, 'salutations')) return false;
+  return currentStream(ctx.db) !== undefined || isSwitchOn(ctx.db, 'offline_salutations');
+}
+
 /** Salutations waiting to be sent, at most one every SALUTATION_SPACING_MS. One per core. */
 class SalutationQueue {
   readonly #ctx: Context;
+  /** Viewers whose random wait runs, by id; they join #waiting at its end. */
+  readonly #delayed = new Set<string>();
   readonly #waiting: ViewerIdentity[] = [];
   #lastSentAt = -Infinity;
   /** The line of the last salutation, forgotten at a restart. */
@@ -380,10 +418,20 @@ class SalutationQueue {
   }
 
   has(viewerId: string): boolean {
-    return this.#waiting.some((v) => v.id === viewerId);
+    return this.#delayed.has(viewerId) || this.#waiting.some((v) => v.id === viewerId);
   }
 
-  async push(viewer: ViewerIdentity): Promise<void> {
+  /** Greets the viewer in `delay` ms, or as soon as the spacing allows after that. */
+  async schedule(viewer: ViewerIdentity, delay: number): Promise<void> {
+    if (delay <= 0) return this.#push(viewer);
+    this.#delayed.add(viewer.id);
+    this.#ctx.clock.setTimeout(() => {
+      this.#delayed.delete(viewer.id);
+      this.#push(viewer).catch((err) => console.error('Salutation failed:', err));
+    }, delay);
+  }
+
+  async #push(viewer: ViewerIdentity): Promise<void> {
     this.#waiting.push(viewer);
     await this.#pump();
   }
@@ -403,6 +451,7 @@ class SalutationQueue {
           return;
         }
         const viewer = this.#waiting.shift()!;
+        if (!greetsNow(this.#ctx)) continue;
         // Replied to while in the queue: that was their salutation, or it will be.
         if (inSalutationDelay(this.#ctx, viewer.id) || awaitsReply(this.#ctx, viewer.id)) continue;
         this.#lastSentAt = clock.now();
@@ -425,12 +474,13 @@ function queueOf(ctx: Context): SalutationQueue {
 }
 
 async function onMessage(event: ChatMessage, ctx: Context): Promise<void> {
-  if (!isSwitchOn(ctx.db, 'salutations')) return;
-  if (!currentStream(ctx.db) && !isSwitchOn(ctx.db, 'offline_salutations')) return;
+  if (!greetsNow(ctx)) return;
   const queue = queueOf(ctx);
   if (queue.has(event.viewer.id)) return;
   if (inSalutationDelay(ctx, event.viewer.id) || awaitsReply(ctx, event.viewer.id)) return;
-  await queue.push(event.viewer);
+  if (!hasRaided(ctx.db, event.viewer.id) && !isDrawn(ctx, event.viewer.id)) return;
+  const [shortest, longest] = ctx.salutationDelayMs;
+  await queue.schedule(event.viewer, shortest + Math.round(ctx.random() * (longest - shortest)));
 }
 
 function lineOwner(args: Record<string, unknown>): { login: string | null; language: string | null } {
@@ -465,7 +515,7 @@ const ownerProperties = {
   language: { type: 'string', description: 'Language code (en, fr, de...): a language line.' },
 };
 
-/** Salutations: greets each viewer at their first message, at most once every 8 hours. */
+/** Salutations: greets one viewer in two, and every raider, a while after their first message, at most once every 8 hours. */
 export const salutations: Feature = {
   name: 'salutations',
   migrations: [
@@ -502,10 +552,18 @@ export const salutations: Feature = {
         .flatMap(([language, lines]) => lines.map(([text, from, to]) => guaranteeLine(language, text, from, to)))
         .join('\n      ')}`,
     },
+    {
+      id: 'salutations-003',
+      sql: `CREATE TABLE salutation_draws (
+        viewer_id TEXT PRIMARY KEY,
+        greeted INTEGER NOT NULL,
+        drawn_at TEXT NOT NULL
+      );`,
+    },
   ],
   tools: {
     reset_salutation_delay: {
-      description: "Resets a viewer's 8-hour salutation delay, so their next message is greeted. reset is false when there was no delay.",
+      description: "Resets a viewer's 8-hour salutation delay, so that they are greeted for sure after their next message, whatever the draw (one viewer in two is greeted). reset is false when nothing kept them from it.",
       inputSchema: {
         type: 'object',
         properties: { login: { type: 'string', description: 'Twitch login of a viewer the bot has seen.' } },
@@ -513,7 +571,10 @@ export const salutations: Feature = {
       },
       run(args, ctx) {
         const viewerId = knownViewerId(ctx, args.login);
-        return { reset: ctx.db.prepare('DELETE FROM last_salutations WHERE viewer_id = ?').run(viewerId).changes > 0 };
+        const refused = ctx.db.prepare('SELECT 1 FROM salutation_draws WHERE viewer_id = ? AND greeted = 0').get(viewerId);
+        const { changes } = ctx.db.prepare('DELETE FROM last_salutations WHERE viewer_id = ?').run(viewerId);
+        recordDraw(ctx, viewerId, true);
+        return { reset: changes > 0 || refused !== undefined };
       },
     },
     list_salutation_lines: {

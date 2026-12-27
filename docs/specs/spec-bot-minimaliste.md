@@ -40,7 +40,7 @@ Les réponses aux viewers qui s'adressent au bot, leurs tables, leurs outils MCP
 
 ### Salutations
 
-18. En tant que viewer, je veux être salué par le bot à mon premier message, pour me sentir accueilli.
+18. En tant que viewer, je veux être salué par le bot quand j'arrive, sans que ce soit immédiat ni systématique (`spec-salutations-retardees.md`), pour me sentir accueilli.
 19. En tant que viewer, je ne veux pas être salué plus d'une fois toutes les 8 heures, pour que le bot ne devienne pas envahissant.
 20. En tant que viewer avec une ligne de salutation personnelle, je veux être salué le plus souvent avec une de mes lignes, pour un accueil qui me ressemble.
 21. En tant que viewer sans ligne personnelle, je veux être salué par une ligne de la langue du pays de ma localisation, pour être accueilli dans ma langue.

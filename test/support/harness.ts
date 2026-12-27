@@ -144,12 +144,14 @@ export interface ViewerSpec {
  * A core wired to a controllable clock, a fake chat, a fake Discord and an
  * in-memory SQLite database. restart() builds a new core on the same database
  * and clock, as a bot restart would. Automatic replies are immediate, unless
- * `options` says otherwise ({}: the bot's own delay).
+ * `options` says otherwise ({}: the bot's own delay). Salutations are immediate
+ * and for everyone, unless `options` sets them (undefined: the bot's own value).
  */
 export async function startTestCore(
   start = '2026-01-05T20:00:00Z',
-  options: Pick<CoreDeps, 'replyDelayMs' | 'random'> = { replyDelayMs: [0, 0] },
+  given: Pick<CoreDeps, 'replyDelayMs' | 'salutationDelayMs' | 'salutationShare' | 'random'> = { replyDelayMs: [0, 0] },
 ) {
+  const options = { salutationDelayMs: [0, 0] as [number, number], salutationShare: 1, ...given };
   const db = new Database(':memory:');
   const clock = new FakeClock(Date.parse(start));
   const chat = new FakeChat(clock);

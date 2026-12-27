@@ -18,6 +18,10 @@ export interface Context {
   botLogin: string;
   /** Shortest and longest wait before an automatic reply. */
   replyDelayMs: [number, number];
+  /** Shortest and longest wait before a salutation. */
+  salutationDelayMs: [number, number];
+  /** Share of the viewers who are greeted, from 0 to 1. */
+  salutationShare: number;
   /** Source of the picks among salutations and shoutouts, a number in [0, 1). */
   random: () => number;
   /** Dispatches a domain event to every feature, in feature order. */

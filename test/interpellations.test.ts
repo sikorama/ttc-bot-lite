@@ -370,7 +370,7 @@ async function unhurriedBot() {
   return bot;
 }
 
-test('an automatic reply comes 5 to 20 seconds after the message, and the viewer is not greeted meanwhile', async () => {
+test('an automatic reply comes 15 to 45 seconds after the message, and the viewer is not greeted meanwhile', async () => {
   const delays = new Set<number>();
   for (let i = 0; i < 20; i++) {
     const bot = await unhurriedBot();
@@ -381,7 +381,7 @@ test('an automatic reply comes 5 to 20 seconds after the message, and the viewer
     assert.equal(bot.chat.sent.length, 1);
     assert.match(texts(bot)[0]!, /^(Thank youuuu|Alice <3)/);
     const delay = bot.chat.sent[0]!.at - asked;
-    assert.ok(delay >= 5 * SECOND && delay <= 20 * SECOND, String(delay));
+    assert.ok(delay >= 15 * SECOND && delay <= 45 * SECOND, String(delay));
     delays.add(delay);
   }
   assert.ok(delays.size > 1, 'the delay varies');
@@ -430,20 +430,20 @@ test('viewers who address the bot at the same time all get a reply, 5 seconds ap
   }
 });
 
-test('a rush is not answered endlessly: beyond the next 40 seconds, silence', async () => {
+test('a rush is not answered endlessly: beyond the next minute, silence', async () => {
   const bot = await unhurriedBot();
   await call(bot, 'set_switch', { name: 'salutations', on: false });
   const asked = bot.clock.now();
   for (let i = 0; i < 30; i++) await bot.message({ id: `${i}`, login: `viewer${i}` }, 'thanks @ttcbot');
   await bot.clock.advance(5 * MINUTE);
-  assert.ok(bot.chat.sent.length <= 8, String(bot.chat.sent.length));
-  assert.ok(bot.chat.sent.at(-1)!.at - asked <= 40 * SECOND);
+  assert.ok(bot.chat.sent.length <= 10, String(bot.chat.sent.length));
+  assert.ok(bot.chat.sent.at(-1)!.at - asked <= MINUTE);
 });
 
 test('the minute between two replies to a viewer runs from the sending', async () => {
   const bot = await unhurriedBot();
   await bot.message(alice, 'thanks @ttcbot');
-  await bot.clock.advance(20 * SECOND);
+  await bot.clock.advance(45 * SECOND);
   const sentAt = bot.chat.sent[0]!.at;
   await bot.clock.advance(sentAt + MINUTE - 1 - bot.clock.now());
   await bot.message(alice, 'thanks @ttcbot');

@@ -18,8 +18,12 @@ export interface CoreDeps {
   readOnlyDb?: Database.Database;
   /** Login of the bot account, by which viewers address it. */
   botLogin: string;
-  /** Shortest and longest wait before an automatic reply; 5 to 20 seconds by default, as a person would take. */
+  /** Shortest and longest wait before an automatic reply; 15 to 45 seconds by default, as a person would take. */
   replyDelayMs?: [number, number];
+  /** Shortest and longest wait before a salutation; 30 seconds to 2 minutes by default. */
+  salutationDelayMs?: [number, number] | undefined;
+  /** Share of the viewers who are greeted, from 0 to 1; one in two by default. */
+  salutationShare?: number | undefined;
   /** Source of the picks among salutations and shoutouts; Math.random by default. */
   random?: () => number;
   features?: Feature[];
@@ -62,7 +66,9 @@ export async function startCore(deps: CoreDeps): Promise<Core> {
     db,
     readOnlyDb: deps.readOnlyDb ?? db,
     botLogin: deps.botLogin.toLowerCase(),
-    replyDelayMs: deps.replyDelayMs ?? [5_000, 20_000],
+    replyDelayMs: deps.replyDelayMs ?? [15_000, 45_000],
+    salutationDelayMs: deps.salutationDelayMs ?? [30_000, 2 * 60_000],
+    salutationShare: deps.salutationShare ?? 0.5,
     random: deps.random ?? Math.random,
     nowIso: () => new Date(clock.now()).toISOString(),
     emit: dispatch,

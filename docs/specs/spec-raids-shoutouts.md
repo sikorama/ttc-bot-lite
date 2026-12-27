@@ -35,7 +35,7 @@ Le lot 1 se livre et se déploie sans attendre le lot 2.
 
 ### Salutation du raideur (lot 1)
 
-13. En tant que raideur, je veux être salué normalement à mon premier message, même si je viens de recevoir un shoutout.
+13. En tant que raideur, je veux être salué après mon premier message, sans tirage au sort (`spec-salutations-retardees.md`), même si je viens de recevoir un shoutout.
 14. En tant que raideur, je ne veux pas que cette salutation répète la phrase du shoutout.
 15. En tant que raideur dont la seule ligne personnelle vient de servir au shoutout, je veux être salué comme un viewer sans ligne personnelle, avec une ligne de scénario ou de langue.
 16. En tant que streamer recommandé par `!so`, je veux la même règle, pour ne pas lire deux fois la même phrase.

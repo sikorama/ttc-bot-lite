@@ -630,3 +630,112 @@ test('Dutch, Polish, Latin American and Monegasque viewers are greeted in their 
   assert.match(polish!, /^(Cześć|Witaj) @viewer1/);
   assert.deepEqual(others, ['Hola', 'Salut', 'Hola']);
 });
+
+/** A bot during a stream with its own salutation delay and share; `dice.value` is what its source of picks gives. */
+async function unhurriedBot(value = 0) {
+  const dice = { value };
+  const bot = await startTestCore(undefined, {
+    replyDelayMs: [0, 0],
+    salutationDelayMs: undefined,
+    salutationShare: undefined,
+    random: () => dice.value,
+  });
+  await bot.observe(true);
+  await onlyLines(bot, { language: 'en' }, ['Hello #name']);
+  return Object.assign(bot, { dice });
+}
+
+test('a salutation comes 30 seconds to 2 minutes after the message', async () => {
+  const bot = await unhurriedBot();
+  const start = bot.clock.now();
+
+  await bot.message(alice, 'hi');
+  bot.dice.value = 0.4999;
+  await bot.message({ id: '1002', login: 'bob', displayName: 'Bob' }, 'hey');
+  await bot.clock.advance(5 * 60_000);
+
+  assert.deepEqual(
+    bot.chat.sent.map((s) => [Math.round((s.at - start) / 1000), s.text]),
+    [[30, 'Hello Alice'], [75, 'Hello Bob']],
+  );
+});
+
+const WAIT = 5 * 60_000;
+
+test('one viewer in two is greeted, drawn once: one left out is not drawn again within 8 hours, even after a restart', async () => {
+  const bot = await unhurriedBot(0.5);
+
+  await bot.message(alice, 'hi');
+  await bot.clock.advance(WAIT);
+  bot.dice.value = 0.49;
+  await bot.message(alice, 'still here');
+  await bot.restart();
+  await bot.message(alice, 'and here');
+  await bot.clock.advance(WAIT);
+  assert.deepEqual(texts(bot), []);
+
+  await bot.message({ id: '1002', login: 'bob', displayName: 'Bob' }, 'hey');
+  await bot.clock.advance(WAIT);
+  assert.deepEqual(texts(bot), ['Hello Bob']);
+
+  await bot.clock.advance(8 * HOUR);
+  await bot.observe(true);
+  await bot.message(alice, 'back');
+  await bot.clock.advance(WAIT);
+  assert.deepEqual(texts(bot), ['Hello Bob', 'Hello Alice']);
+});
+
+test('a viewer who has raided the channel is always greeted, even one left out before their raid', async () => {
+  const bot = await unhurriedBot(0.99);
+  const raid = () => bot.core.handle({ type: 'raid', raider: alice, viewerCount: 12 });
+  await bot.core.callTool('set_switch', { name: 'raid_shoutout', on: false });
+
+  await bot.message(alice, 'hi');
+  await bot.clock.advance(WAIT);
+  assert.deepEqual(texts(bot), []);
+
+  await raid();
+  await bot.message(alice, 'hi again');
+  await bot.clock.advance(WAIT);
+  assert.deepEqual(texts(bot), ['Hello Alice']);
+});
+
+test('nothing is sent when salutations are switched off or the stream ends during the wait', async () => {
+  const off = await unhurriedBot();
+  await off.message(alice, 'hi');
+  await off.core.callTool('set_switch', { name: 'salutations', on: false });
+  await off.clock.advance(WAIT);
+  assert.deepEqual(texts(off), []);
+
+  const over = await unhurriedBot();
+  await over.clock.advance(15 * 60_000 - 1000);
+  await over.message(alice, 'hi');
+  await over.clock.advance(1000);
+  await over.observe(false);
+  await over.clock.advance(WAIT);
+  assert.deepEqual(texts(over), []);
+});
+
+test('the reply to a viewer who addresses the bot during the wait is their salutation', async () => {
+  const bot = await unhurriedBot();
+  await bot.message(alice, 'hi');
+  await bot.clock.advance(10_000);
+  await bot.message(alice, 'thanks @ttcbot');
+  await bot.clock.advance(WAIT);
+
+  assert.equal(texts(bot).length, 1);
+  assert.doesNotMatch(texts(bot)[0]!, /^Hello/);
+});
+
+test('after a reset of their delay, a viewer is greeted for sure, even one left out by the draw', async () => {
+  const bot = await unhurriedBot(0.99);
+  const reset = () => bot.core.callTool('reset_salutation_delay', { login: 'alice' });
+
+  await bot.message(alice, 'hi');
+  assert.deepEqual(await reset(), { reset: true });
+  await bot.message(alice, 'hi again');
+  await bot.clock.advance(WAIT);
+  assert.deepEqual(texts(bot), ['Hello Alice']);
+  assert.deepEqual(await reset(), { reset: true });
+  assert.deepEqual(await reset(), { reset: false });
+});

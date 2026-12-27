@@ -149,7 +149,7 @@ async function onMessage(event: ChatMessage, ctx: Context): Promise<void> {
   const now = ctx.clock.now();
   const [shortest, longest] = ctx.replyDelayMs;
   const slot = nextSlot(ctx);
-  if (slot > now + 2 * longest) return;
+  if (slot > now + shortest + longest) return;
   const delay = shortest + Math.round(Math.random() * (longest - shortest));
   await replyFromTheme(ctx, id, viewer, theme ?? defaultTheme(ctx), Math.max(now + delay, slot));
 }

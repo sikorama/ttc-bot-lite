@@ -19,7 +19,7 @@ export function setSetting(db: Database.Database, key: string, value: string, no
  * `switch.<name>`.
  */
 export const SWITCHES = {
-  salutations: { description: 'Greets viewers at their first message.', default: true },
+  salutations: { description: 'Greets viewers a while after their first message: one in two, and every raider.', default: true },
   offline_salutations: { description: 'Greets viewers outside a stream too.', default: false },
   so_shoutout: { description: "Shoutout on a mod's !so @streamer.", default: true },
   raid_shoutout: { description: 'Shoutout of a streamer who raids the channel.', default: true },
