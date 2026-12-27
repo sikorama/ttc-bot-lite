@@ -98,6 +98,22 @@ _Avoid_ : topic, catégorie, intention
 Texte modèle d'une réponse, rattaché à un thème.
 _Avoid_ : phrase, template
 
+**Variable** :
+Mot précédé de `#` dans un texte modèle du bot, remplacé à l'envoi : par le nom du viewer, une émoticône, ou un élément d'une garniture (`#cheese`, ou `#some_cheese` pour sa portion).
+_Avoid_ : mot-clé (réservé aux thèmes), tag, hashtag, placeholder
+
+**Garniture** :
+Liste nommée d'éléments de même nature (fromages, fruits, cookies), dont un est tiré au hasard à la place de sa variable.
+_Avoid_ : thème (réservé aux scénarios), catégorie, liste de mots
+
+**Élément** :
+Entrée d'une garniture, avec son nom seul (« Comté ») et sa portion, la tournure qui permet de l'offrir (« a slice of Comté »).
+_Avoid_ : mot, item, valeur
+
+**Variable générique** :
+Variable qui tire d'abord une garniture, selon des proportions communes à tout le bot, puis un élément de celle-ci (`#food` donne un fromage, un fruit ou un cookie).
+_Avoid_ : méta-thème, super-garniture
+
 **Console** :
 Page locale du propriétaire où il voit les interpellations et les messages qui lui sont adressés, valide ou écrit les réponses, relit l'historique et présente les raideurs ; le bot fonctionne sans elle.
 _Avoid_ : interface, dashboard, admin
