@@ -1,9 +1,9 @@
 import type Database from 'better-sqlite3';
 import type { ChatMessage, Raid } from '../core/events.ts';
 import { ToolError, type Context, type Feature } from '../core/feature.ts';
-import { hasLink } from './raiderLines.ts';
-import { pickRandom, without } from './random.ts';
 import { checkVariables } from './fillings.ts';
+import { hasTwitchVariable } from './raiderLines.ts';
+import { pickRandom, without } from './random.ts';
 import { channelLink, personalLines, rememberShoutout, renderLine } from './salutations.ts';
 import { SQL_NOW, sqlString } from './sql.ts';
 import { currentStream } from './streams.ts';
@@ -41,7 +41,7 @@ function pickShoutoutLine(ctx: Context): string {
  * salutation lines that has #twitch, else one of the shoutout lines.
  */
 async function shoutout(ctx: Context, login: string, displayName: string): Promise<void> {
-  const personal = personalLines(ctx.db, login).filter(hasLink);
+  const personal = personalLines(ctx.db, login).filter(hasTwitchVariable);
   const own = pickRandom(personal, ctx.random);
   if (own !== undefined) rememberShoutout(ctx, login, own);
   const line = own ?? pickShoutoutLine(ctx);
@@ -116,7 +116,7 @@ export const shoutouts: Feature = {
         'time: #name (display name of the streamer, without @), #atname (mention, @Name), #icon (random emoticon), #follow (random follow phrase), and those of the fillings, such as #cheese or #some_food (see list_fillings).',
       inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
       run(args, ctx) {
-        if (typeof args.text !== 'string' || !hasLink(args.text)) {
+        if (typeof args.text !== 'string' || !hasTwitchVariable(args.text)) {
           throw new ToolError('text must be a string with #twitch, the link to the channel.');
         }
         const text = args.text.trim();

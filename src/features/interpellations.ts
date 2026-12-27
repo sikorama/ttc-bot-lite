@@ -221,7 +221,7 @@ export const interpellations: Feature = {
       description:
         'Sends a reply to the chat, for an interpellation not answered yet; the viewer is mentioned when the text does ' +
         `not name them. One line, ${REPLY_MAX_LENGTH} characters at most, no link, no command. keep_in_theme_id also ` +
-        'keeps the text as a line of that theme (see list_scenarios).',
+        'keeps the text as a line of that theme (see list_scenarios). Variables: see add_salutation_line and list_fillings.',
       inputSchema: {
         type: 'object',
         properties: { id: idSchema, text: { type: 'string' }, keep_in_theme_id: { type: 'integer' } },
@@ -231,10 +231,11 @@ export const interpellations: Feature = {
         const interpellation = interpellationById(ctx.db, args.id);
         const theme = args.keep_in_theme_id === undefined ? undefined : themeById(ctx.db, args.keep_in_theme_id);
         const typed = replyLineText(ctx.db, args.text);
-        const text = renderLineFor(ctx, interpellation, typed);
-        checkReply(text);
-        const named = namesOf(interpellation).test(text);
-        const reply = named ? text : `@${interpellation.displayName} ${text}`;
+        const named = /#(at)?name/i.test(typed) || namesOf(interpellation).test(typed);
+        // Added before the rendering: what follows the mention does not open the sentence.
+        const mention = named ? '' : `@${interpellation.displayName} `;
+        const reply = renderLineFor(ctx, interpellation, mention + typed);
+        checkReply(reply.slice(mention.length));
         if (!claimReply(ctx.db, interpellation.id, { text: reply, by: 'owner', sendAt: ctx.clock.now() })) {
           throw new ToolError(`Interpellation ${interpellation.id} is already answered.`);
         }

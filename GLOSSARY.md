@@ -108,7 +108,7 @@ _Avoid_ : thème (réservé aux scénarios), catégorie, liste de mots
 
 **Élément** :
 Entrée d'une garniture, avec son nom seul (« Comté ») et sa portion, la tournure qui permet de l'offrir (« a slice of Comté »).
-_Avoid_ : mot, item, valeur
+_Avoid_ : mot, item (sauf en code), valeur
 
 **Variable générique** :
 Variable qui tire d'abord une garniture, selon des proportions communes à tout le bot, puis un élément de celle-ci (`#food` donne un fromage, un fruit ou un cookie).

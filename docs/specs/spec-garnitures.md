@@ -64,12 +64,12 @@ La nourriture, le fromage surtout, est une blague de la chaîne. Mais une phrase
 - **`#food`** : seule variable générique, fixée dans le code. Elle tire une garniture selon les poids, puis un élément.
 - **Tirage** : un par occurrence, avec la source de hasard du cœur, sollicitée seulement si la phrase contient une telle variable.
 - **Non-répétition** : le dernier élément tiré d'une garniture est écarté du tirage suivant, quelles que soient la forme, la phrase et la voie (`#cheese` ou `#food`), sauf s'il est seul. Retenu en mémoire ; un redémarrage l'oublie. `#food` peut tirer deux fois de suite la même garniture.
-- **Majuscule** : première lettre de l'élément, quand la variable est au début de la phrase envoyée ou suit `.`, `!` ou `?` et une espace. Ailleurs, l'élément garde sa forme enregistrée. Les autres variables ne changent pas.
+- **Majuscule** : première lettre de l'élément, quand la variable est au début de la phrase envoyée ou suit `.`, `!` ou `?` et une espace. Ailleurs, y compris après la mention ajoutée devant une réponse de la console, l'élément garde sa forme enregistrée. Les autres variables ne changent pas.
 - **Texte inséré** : jamais relu comme une variable.
 
 ### Contrôles
 
-- **Variable inconnue** : `#` suivi d'une lettre, puis de lettres, chiffres ou `_`, qui n'est ni une variable existante ni celle d'une garniture. Refusée dans toute ligne enregistrée (salutation, réponse, shoutout, raideur) et dans une réponse de la console, avec la liste des variables valides. `#34` reste permis, car une ligne personnelle en base en contient un, ainsi que l'ancre d'un lien.
+- **Variable inconnue** : `#` suivi d'une lettre, puis de lettres, chiffres ou `_`, qui n'est ni une variable existante ni celle d'une garniture. Refusée dans toute ligne enregistrée (salutation, réponse, shoutout, raideur) et dans une réponse de la console, avec la liste des variables valides. `#34` reste permis, car une ligne personnelle en base en contient un, ainsi que l'ancre d'un lien, avec ou sans `https://`, laissée telle quelle à l'envoi.
 - Les lignes déjà en base ne sont pas revérifiées. Une variable inconnue y part telle quelle, comme aujourd'hui.
 - **Nom de garniture** : lettres minuscules sans accent, au singulier par convention. Refusé si c'est `food` ou `some`, ou s'il commence par `name`, `atname`, `icon`, `follow` ou `twitch` : `#names` serait lu comme `#name` suivi d'un s.
 - **Élément** : nom et portion sur une seule ligne, 60 caractères au plus, sans `#` ni lien, et sans caractère de tête interdit aux lignes du chat. Pas de doublon dans une garniture, casse ignorée.

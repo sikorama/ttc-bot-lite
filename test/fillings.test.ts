@@ -173,10 +173,28 @@ test('a reply written in the console may have variables, but not unknown ones', 
   assert.deepEqual(bot.chat.sent.map((s) => s.text), ['I like Comté, Zoe']);
 });
 
-test('the anchor of a link is not a variable', async () => {
+test('the anchor of a link is not a variable: neither refused, nor replaced, nor a use of the filling', async () => {
   const bot = await liveBot();
+  await save(bot, 'dessert', [{ name: 'flan' }]);
 
-  await call(bot, 'add_salutation_line', { login: 'zoe', text: '#name: https://example.com/page#part' });
+  assert.equal(await reply(bot, 'Look: https://example.com/page#part'), 'Look: https://example.com/page#part');
+  assert.equal(
+    await reply(bot, 'My #cookie: https://example.com/#dessert or example.com/menu#some_dessert'),
+    'My chocolate chip cookies: https://example.com/#dessert or example.com/menu#some_dessert',
+  );
+  await call(bot, 'delete_filling', { name: 'dessert' });
+});
+
+test('an item that follows the mention added to a reply of the console takes no capital', async () => {
+  const bot = await liveBot();
+  await save(bot, 'cheese', [{ name: 'burrata' }]);
+  await call(bot, 'sync_console');
+  await bot.message({ id: '1', login: 'zoe', displayName: 'Zoe' }, '@ttcbot tell me');
+  const [{ id }] = (await call(bot, 'list_interpellations')) as { id: number }[];
+
+  await call(bot, 'reply_to_interpellation', { id, text: '#cheese for you' });
+
+  assert.deepEqual(bot.chat.sent.map((s) => s.text), ['@Zoe burrata for you']);
 });
 
 test('a new filling gives its variables at once, and is not in #food', async () => {

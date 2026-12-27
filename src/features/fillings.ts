@@ -133,32 +133,41 @@ function drawItem(ctx: Context, filling: FillingRow): Item | undefined {
   return item;
 }
 
-/** A variable: # and a word that starts with a letter, « some_ » asking for the portion. */
-const VARIABLE = /#(some_)?(\p{L}[\p{L}\p{N}_]*)/giu;
+/**
+ * A variable: # and a word that starts with a letter, « some_ » asking for the
+ * portion. Or a link, matched whole and without a word, so that its anchor is not taken for a variable.
+ */
+const VARIABLE_OR_LINK = /(?:https?:\/\/|[\p{L}\p{N}-]\.\p{L}{2,}\/)\S*|#(some_)?(\p{L}[\p{L}\p{N}_]*)/giu;
+
+/** The variables of a text: as typed, and the word they are made of, in lower case, without « some_ ». */
+function variablesIn(text: string): { variable: string; name: string }[] {
+  return [...text.matchAll(VARIABLE_OR_LINK)].flatMap(([variable, , word]) => (word ? [{ variable, name: word.toLowerCase() }] : []));
+}
 
 /**
  * Replaces the variables of the fillings by items drawn at random, one draw
  * each; the others are left as they are. An item that opens a sentence takes a capital.
  */
 export function fillVariables(ctx: Context, text: string): string {
-  return text.replace(VARIABLE, (variable: string, some: string | undefined, typed: string, at: number) => {
-    const name = typed.toLowerCase();
+  return text.replace(VARIABLE_OR_LINK, (found: string, some: string | undefined, word: string | undefined, at: number) => {
+    if (!word) return found;
+    const name = word.toLowerCase();
     const filling = name === FOOD ? drawByWeight(ctx) : fillingRows(ctx.db).find((f) => f.name === name);
     const item = filling && drawItem(ctx, filling);
-    if (!item) return variable;
+    if (!item) return found;
     const value = some ? (item.portion ?? `some ${item.name}`) : item.name;
     return /(^|[.!?]\s+)$/.test(text.slice(0, at)) ? value.replace(/^\p{L}/u, (letter) => letter.toUpperCase()) : value;
   });
 }
 
-/** Variables replaced whatever the fillings (see renderLine), then the generic ones. */
+/** The variables that do not come from the fillings: those renderLine replaces itself. */
 const FIXED_VARIABLES = ['name', 'atname', 'icon', 'follow', 'twitch'];
 
 /** Refuses, with a ToolError, a line with a variable that nothing replaces. The anchor of a link is not one, nor is « #34 ». */
 export function checkVariables(db: Database.Database, text: string): void {
   const names = [FOOD, ...fillingRows(db).map((f) => f.name)];
   const known = [...FIXED_VARIABLES, ...names.flatMap((name) => [name, `some_${name}`])];
-  for (const [variable] of text.replace(/https?:\/\/\S+/gi, ' ').matchAll(VARIABLE)) {
+  for (const { variable } of variablesIn(text)) {
     if (!known.includes(variable.slice(1).toLowerCase())) {
       throw new ToolError(`Unknown variable ${variable}. Known: ${known.map((name) => `#${name}`).join(', ')}.`);
     }
@@ -171,7 +180,7 @@ function linesUsing(db: Database.Database, filling: string): string[] {
     .prepare('SELECT text FROM salutation_lines UNION ALL SELECT text FROM reply_lines UNION ALL SELECT text FROM shoutout_lines')
     .pluck()
     .all() as string[];
-  return lines.filter((text) => [...text.matchAll(VARIABLE)].some(([, , name]) => name!.toLowerCase() === filling));
+  return lines.filter((text) => variablesIn(text).some(({ name }) => name === filling));
 }
 
 function fillingByName(db: Database.Database, name: unknown): FillingRow {

@@ -314,8 +314,8 @@ export function renderLine(
   for (const [name, value] of Object.entries(extra)) {
     out = out.replace(new RegExp(`#${name}`, 'gi'), () => value);
   }
-  const icon = pickRandom(EMOTICONS) ?? '';
-  const follow = pickRandom(FOLLOW_PHRASES) ?? '';
+  const icon = pickRandom(EMOTICONS, ctx.random) ?? '';
+  const follow = pickRandom(FOLLOW_PHRASES, ctx.random) ?? '';
   const line = out
     .replace(/#(at)?name/gi, (_, at) => (at ? `@${displayName}` : displayName))
     .replace(/#icon/gi, () => icon)

@@ -26,6 +26,8 @@ export function createFoodPanel(save) {
   function showWeights() {
     for (const { name, weight } of fromBot) {
       const { slider } = rows.get(name);
+      // Moved and brought back: the browser sends no change event to release it.
+      if (slider === held && Number(slider.value) === weight) held = undefined;
       if (slider !== held) slider.value = weight;
     }
     showShares();

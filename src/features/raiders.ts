@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 import { ToolError, type Feature } from '../core/feature.ts';
 import { checkVariables } from './fillings.ts';
-import { hasLink, raiderLineProblem } from './raiderLines.ts';
+import { hasTwitchVariable, raiderLineProblem } from './raiderLines.ts';
 import { addPersonalLine, personalLines } from './salutations.ts';
 import { normalizeLogin } from './viewers.ts';
 
@@ -23,7 +23,7 @@ const LAST_RAIDS = `SELECT raider_id AS raiderId, raider_login AS login, raider_
 /** The raiders without a personal line that gives the link to their channel, unless ignored since their last raid; the most recent raid first. */
 export function raiderCards(db: Database.Database): RaiderCard[] {
   const raiders = db.prepare(`${LAST_RAIDS} AND ignored_at IS NULL ORDER BY id DESC`).all() as RaiderCard[];
-  return raiders.filter(({ login }) => !personalLines(db, login).some(hasLink));
+  return raiders.filter(({ login }) => !personalLines(db, login).some(hasTwitchVariable));
 }
 
 /** The last raid of the raider named by a tool's raider_id argument; a ToolError when they never raided. */
@@ -77,7 +77,7 @@ export const raiders: Feature = {
     save_raider_lines: {
       description:
         'Saves personal salutation lines for a streamer who raided the channel, all or none; nothing is sent to the chat. ' +
-        'Each must have #twitch (link to their channel), on one line of 300 characters at most. Other variables: see add_salutation_line.',
+        'Each must have #twitch (link to their channel), on one line of 300 characters at most. Other variables: see add_salutation_line and list_fillings.',
       inputSchema: {
         type: 'object',
         properties: { raider_id: raiderIdSchema, lines: { type: 'array', items: { type: 'string' }, minItems: 1 } },
